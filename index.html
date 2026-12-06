@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>두근두근 한글쓰기</title>
-<meta name="description" content="손가락으로 한글 자음·모음을 따라 쓰고, 두근두근 점수를 받으며 글자를 완성하는 쓰기 놀이">
+<meta name="description" content="병아리의 글씨 정원: 손가락으로 한글 자음·모음을 따라 쓰면 글씨가 꽃으로 피어나는 쓰기 놀이">
 <link rel="stylesheet" href="app.css">
 <!-- 쓰기 칸·채점: 배포된 한글 쓰기 엔진의 stable 채널을 주소로 불러온다(복사하지 않음) -->
 <script type="module" src="https://hangeul-one.vercel.app/stable/hangul-writer.js"></script>
@@ -12,67 +12,62 @@
 </head>
 <body>
 
-<!-- 지도(첫 화면) -->
+<!-- 지도: 병아리의 글씨 정원 -->
 <main id="map" class="screen" aria-labelledby="map-title">
   <header class="hero">
-    <img class="mascot" src="public/img/mascot.png" alt="" width="132" height="132">
-    <div>
+    <img class="hero-chick" src="public/img/garden/mascot-cheer.webp" alt="" width="150" height="150">
+    <div class="hero-sign">
       <h1 id="map-title">두근두근 <em>한글쓰기</em></h1>
-      <p class="hero-sub">글자마다 3단계! 다 마치면 글자 완성</p>
+      <p class="hero-sub">병아리의 글씨 정원 · 글자를 써서 꽃을 피워요</p>
     </div>
-    <div class="total" aria-label="완성한 글자"><span class="star-ico">✿</span><b id="total-done">0</b></div>
+    <div class="bloom-count" aria-label="완성한 글자"><img src="public/img/garden/lv-flower.webp" alt="" width="44" height="44"><b id="total-done">0</b></div>
   </header>
-  <ol id="stages" class="stages"></ol>
+  <ol id="stages" class="beds"></ol>
 </main>
 
 <!-- 쓰기 화면 -->
 <section id="write" class="screen write" hidden aria-labelledby="write-title">
   <div class="topbar">
-    <button class="icon-btn" id="home-btn" aria-label="지도로 돌아가기">⌂</button>
-    <div class="today-wrap">
-      <h2 id="write-title"></h2>
+    <button class="home-btn" id="home-btn" aria-label="정원 지도로 돌아가기"><img src="public/img/garden/home.webp" alt="" width="64" height="64"></button>
+    <div class="fence">
+      <h2 id="write-title" class="sr"></h2>
       <ol id="today" class="today" aria-label="오늘 배울 글자"></ol>
     </div>
     <div class="today-count" id="today-count" aria-live="polite"></div>
   </div>
 
-  <div class="shelf top" id="shelf-top" aria-label="반짝 글씨(90점 이상)">
-    <span class="shelf-label">반짝 글씨</span>
+  <div class="shelf top" id="shelf-top" aria-label="꽃 선반: 90점 넘은 글씨">
     <div class="shelf-row" id="row-top"></div>
   </div>
 
   <div class="write-body">
     <div class="side left">
-      <div class="model" id="model">
+      <div class="slate" id="model">
         <canvas id="model-canvas" aria-label="획순 모델링"></canvas>
         <div class="model-char" id="model-char" hidden></div>
-        <span class="model-tag" id="model-tag">획순 보기</span>
       </div>
-      <button class="toggle-btn" id="model-btn" aria-pressed="true"><span class="sw"></span><span id="model-btn-txt">모델링 켜짐</span></button>
-      <button class="soft-btn" id="clear-btn">🧽 지우기</button>
+      <button class="plank-btn toggle" id="model-btn" aria-pressed="true"><span class="sw"></span><span id="model-btn-txt">모델링 켜짐</span></button>
+      <button class="plank-btn" id="clear-btn"><img src="public/img/garden/eraser.webp" alt="" width="44" height="30">지우기</button>
     </div>
 
     <div class="stage-pad">
-      <div class="level" id="level" aria-live="polite">
-        <span class="lv-pips" id="lv-pips"></span>
-        <span class="lv-txt" id="lv-txt"></span>
-      </div>
+      <ol class="level" id="level" aria-live="polite"></ol>
+      <p class="lv-txt" id="lv-txt"></p>
       <div class="beat-heart" id="beat-heart" aria-hidden="true">♥</div>
       <hangul-writer id="writer" device="finger" auto-submit="0" size="440" resizable></hangul-writer>
     </div>
 
     <div class="side right">
       <div class="buddy">
-        <img src="public/img/mascot.png" alt="" id="buddy-img" width="120" height="120">
         <p class="bubble" id="bubble" aria-live="polite"></p>
+        <img src="public/img/garden/mascot-cheer.webp" alt="" id="buddy-img" width="150" height="150">
       </div>
-      <button class="go-btn" id="submit-btn">다 썼어요!</button>
-      <button class="next-btn" id="next-btn"></button>
+      <button class="tool-btn can" id="submit-btn"><img src="public/img/garden/can.webp" alt="" width="120" height="84"><span>다 썼어요!</span></button>
+      <button class="tool-btn gate" id="next-btn"><img id="gate-img" src="public/img/garden/gate-locked.webp" alt="" width="96" height="80"><span id="next-txt"></span></button>
     </div>
   </div>
 
-  <div class="shelf bottom" id="shelf-bottom" aria-label="연습 글씨">
-    <span class="shelf-label">연습 글씨</span>
+  <div class="shelf bottom" id="shelf-bottom" aria-label="새싹 모판: 연습한 글씨">
     <div class="shelf-row" id="row-bottom"></div>
   </div>
 </section>
@@ -83,11 +78,11 @@
 <!-- 단계 완료 -->
 <section id="clear" class="screen" hidden aria-labelledby="clear-title">
   <div class="clear-card">
-    <img class="mascot big" src="public/img/mascot.png" alt="" width="200" height="200">
+    <img class="clear-chick" src="public/img/garden/mascot-celebrate.webp" alt="" width="200" height="200">
     <h2 id="clear-title"></h2>
     <ol class="clear-letters" id="clear-letters"></ol>
     <p id="clear-sub"></p>
-    <button class="go-btn big" id="clear-home">지도로 가기</button>
+    <button class="tool-btn wide" id="clear-home"><img src="public/img/garden/home.webp" alt="" width="56" height="56"><span>정원 지도로</span></button>
   </div>
 </section>
 
