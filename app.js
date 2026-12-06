@@ -18,6 +18,15 @@ const LEVELS = [
 const KEY = 'dugeun-hangeul-levels-v1'; // { 글자: 마친 단계 수 0~3 }
 const SIZE_KEY = 'dugeun-hangeul-pad-size';
 const MODEL_KEY = 'dugeun-hangeul-model';
+const VISITED_KEY = 'dugeun-hangeul-visited'; // 랜딩을 본 적 있으면 다음부터 지도로 바로
+const SHARE_KEY = 'dugeun-hangeul-share-v2'; // 자료로 써도 되는지 { on, grade, writer, at }
+const OUTBOX_KEY = 'dugeun-hangeul-outbox'; // 인터넷이 끊겨 못 보낸 글씨
+// 자료로 쓰도록 허락한 글씨는 한글 쓰기 엔진의 서버로 보낸다(엔진 개발자 페이지의 표본이 됨).
+// 공개용 키와 보내기 전용 함수(hw_submit)만 쓴다: 이 앱은 저장된 글씨를 읽거나 고칠 수 없다(서버 규칙).
+const SUPABASE_URL = 'https://pbpkoumwdjjciayxpbti.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_Al-2MssElYz-dnvHv9XUvg_wQCvleWp';
+const isGrade = (g) => /^(중-[1-3]|고-[1-3]|전-[1-3])$/.test(g); // 만 14세 이상만 받으므로 초등은 없음
+const isWriter = (w) => /^앱-(중-[1-3]|고-[1-3]|전-[1-3])-[0-9]{3,5}$/.test(w); // 번호는 서버가 학년마다 차례로 매긴다
 const TOP = 90; // 이 점수 이상이면 성공: 위 선반(반짝 글씨)으로, 다음 단계로
 const BEATS = 2; // 펜을 뗀 뒤 두근 횟수(1초에 한 번). 마지막 두근 뒤 1초에 채점
 const BEAT_DELAY = 500; // 펜을 뗀 뒤 첫 두근까지 기다림: 다음 획을 쓰려던 학생을 재촉하지 않게
@@ -32,6 +41,9 @@ const store = {
 };
 
 let done = store.get(KEY, {});
+let share = store.get(SHARE_KEY, null); // null이면 아직 안 물어봄
+let outbox = store.get(OUTBOX_KEY, []);
+let engineVersion = '';
 let cur = { stage: 0, idx: 0 };
 const shelves = {}; // 글자별로 이번에 쓴 글씨 { strokes, score, level }[] (새로고침하면 비워짐)
 
@@ -92,6 +104,7 @@ const buzz = (p) => {
 function renderMap() {
   cancelBeat();
   $('total-done').textContent = Object.values(done).filter((n) => n >= 3).length;
+  renderShareChip();
   const ol = $('stages');
   ol.innerHTML = '';
   STAGES.forEach((st, s) => {
@@ -101,7 +114,7 @@ function renderMap() {
     li.innerHTML = `<h3><img src="${IMG}${n === st.chars.length ? 'lv-flower' : n ? 'lv-sprout' : 'lv-seed'}.webp" alt="">${s + 1}. ${st.name}</h3><div class="bed-soil"></div>`;
     li.querySelector('.bed-soil').innerHTML = st.chars.map((ch, i) =>
       stake(ch, complete(ch) ? 'done' : '', 'button', `data-i="${i}" aria-label="${ch} 쓰기, 3단계 중 ${lv(ch)}단계 마침"`)).join('');
-    li.querySelectorAll('button.stake').forEach((b) => { b.onclick = () => openWrite(s, +b.dataset.i); });
+    li.querySelectorAll('button.stake').forEach((b) => { b.onclick = () => startWrite(s, +b.dataset.i); });
     if (!open) li.insertAdjacentHTML('beforeend', `<div class="bed-lock"><div><img src="${IMG}gate-locked.webp" alt="">${s}번 꽃밭을 모두 피우면 열려요</div></div>`);
     ol.append(li);
   });
@@ -110,6 +123,9 @@ function renderMap() {
 
 // ---------- 쓰기 화면 ----------
 const writer = $('writer');
+
+// 처음 글자를 쓰기 시작할 때 한 번만 자료로 써도 될지 묻는다
+const startWrite = (stage, idx) => (share === null ? openConsent(() => openWrite(stage, idx)) : openWrite(stage, idx));
 
 function openWrite(stage, idx) {
   cancelBeat();
@@ -353,6 +369,7 @@ async function judge({ result, feedback, attempt }, ch, L) {
   await wait(top ? 400 : 500);
 
   // 3) 위(반짝) 또는 아래(연습) 선반으로 날아가기
+  sendSample(ch, attempt, result);
   const entry = { strokes: attempt.strokes, score, level: L };
   (shelves[ch] ||= []).push(entry);
   const stillHere = ch === curChar() && !$('write').hidden;
@@ -567,10 +584,103 @@ $('today').addEventListener('click', (e) => { // 오늘 배울 글자 줄에서 
 $('home-btn').onclick = renderMap;
 $('clear-home').onclick = renderMap;
 
+// ---------- 글씨 보내기: 허락했을 때만. 실패하면 이 기기에 모아 두었다가 다시 보낸다 ----------
+const round3 = (v) => Math.round(v * 1000) / 1000;
+function sendSample(ch, attempt, result) {
+  if (!share || !share.on) return;
+  const item = { // 작성자 코드는 보낼 때 붙인다(번호를 아직 못 받았을 수 있음)
+    p_ch: ch, p_device: attempt.device || writer.getAttribute('device') || 'finger',
+    p_strokes: attempt.strokes.map((s) => s.map((p) => [round3(p.x), round3(p.y), Math.round(p.t ?? 0)])),
+    p_engine_score: Math.round(result.score), p_engine_issues: (result.issues || []).map((i) => i.code),
+    p_engine_version: engineVersion || 'stable', p_motor: false,
+  };
+  outbox.push(item); saveOutbox(); flushOutbox();
+}
+const saveOutbox = () => { outbox = outbox.slice(-200); store.set(OUTBOX_KEY, outbox); };
+async function rpc(fn, body) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) { let m = `HTTP ${res.status}`; try { m = (await res.json()).message || m; } catch { /* 본문 없음 */ } throw new Error(m); }
+  return res.json().catch(() => null);
+}
+// 학년만 보내고, 번호는 서버가 차례로 매긴 코드(예: 앱-고-1-001)를 받아 이 기기에 기억한다
+async function ensureWriter() {
+  if (isWriter(share.writer) && share.writer.startsWith(`앱-${share.grade}-`)) return share.writer;
+  const w = await rpc('hw_app_writer', { p_grade: share.grade });
+  if (!isWriter(w)) throw new Error('bad_writer');
+  share = { ...share, writer: w }; store.set(SHARE_KEY, share); renderShareChip();
+  return w;
+}
+let flushing = false;
+async function flushOutbox() {
+  if (flushing || !outbox.length || !share || !share.on) return;
+  flushing = true;
+  try {
+    const w = await ensureWriter();
+    while (outbox.length) { await rpc('hw_submit', { ...outbox[0], p_writer: w }); outbox.shift(); saveOutbox(); }
+  }
+  catch (e) { if (/bad_writer|too_large/.test(e.message)) { outbox.shift(); saveOutbox(); } }
+  finally { flushing = false; }
+}
+addEventListener('online', flushOutbox);
+
+// ---------- 자료로 써도 될지 묻기 ----------
+let afterConsent = renderMap;
+function openConsent(then = renderMap) {
+  afterConsent = then;
+  cancelBeat();
+  for (const r of document.querySelectorAll('input[name="age"]')) r.checked = false;
+  $('c-agree').checked = false;
+  if (share && share.on) { // 이미 허락했으면 그 학년을 미리 골라 둔다
+    document.querySelector('input[name="age"][value="over"]').checked = true;
+    const [sc, g] = share.grade.split('-');
+    $('c-school').value = sc; $('c-grade').value = g; $('c-agree').checked = true;
+  }
+  syncConsent();
+  show('consent');
+}
+$('c-grade').innerHTML = [1, 2, 3].map((g) => `<option value="${g}">${g}학년</option>`).join('');
+const gradeNow = () => `${$('c-school').value}-${$('c-grade').value}`;
+const agreed = () => document.querySelector('input[name="age"]:checked')?.value === 'over' && $('c-agree').checked;
+function syncConsent() {
+  const age = document.querySelector('input[name="age"]:checked')?.value;
+  $('c-under').hidden = age !== 'under';
+  $('c-code').hidden = age !== 'over'; // 만 14세 미만은 동의 칸 자체가 나오지 않는다(보호자 동의가 필요)
+}
+document.querySelectorAll('input[name="age"]').forEach((r) => { r.onchange = syncConsent; });
+$('c-yes').onclick = () => {
+  const at = new Date().toISOString();
+  if (agreed() && isGrade(gradeNow())) {
+    const keep = share && share.on && share.grade === gradeNow() ? share.writer : null; // 학년이 같으면 받은 번호를 그대로
+    share = { on: true, grade: gradeNow(), writer: keep, at };
+  } else {
+    share = { on: false, at };
+    outbox = []; saveOutbox(); // 허락하지 않으면 아직 못 보낸 글씨도 보내지 않는다
+  }
+  store.set(SHARE_KEY, share);
+  if (share.on) ensureWriter().catch(() => { /* 다음에 보낼 때 다시 받는다 */ });
+  afterConsent();
+};
+function renderShareChip() {
+  $('share-chip').innerHTML = share && share.on ? `자료로 보내는 중 · <b>${share.writer || share.grade}</b> · 바꾸기` : '내 글씨 자료로 쓰기 · 꺼짐 · 바꾸기';
+}
+$('share-chip').onclick = () => openConsent(renderMap);
+
+// ---------- 랜딩 ----------
+function enterGarden() {
+  store.set(VISITED_KEY, true);
+  renderMap();
+}
+$('landing-start').onclick = enterGarden;
+$('landing-start-2').onclick = enterGarden;
+$('intro-btn').onclick = () => { cancelBeat(); show('landing'); };
+
 // 엔진 버전을 작게 보여 준다
 fetch(`${ENGINE}/version.json`, { cache: 'no-store' })
   .then((r) => r.json())
-  .then((v) => { $('engine-ver').textContent = `쓰기 엔진 ${v.engine}`; })
+  .then((v) => { engineVersion = String(v.engine); $('engine-ver').textContent = `쓰기 엔진 ${v.engine}`; flushOutbox(); })
   .catch(() => { $('engine-ver').textContent = '쓰기 엔진 버전을 못 읽었어요'; });
 
-renderMap();
+// 처음 온 사람은 랜딩부터, 다녀간 사람은 정원 지도로
+if (!store.get(VISITED_KEY, false)) show('landing');
+else renderMap();
