@@ -93,7 +93,10 @@ button.stake:active { transform: scale(.92); }
 .today-count b { display: block; font-size: 24px; color: var(--leaf-d); }
 
 /* ---------- 선반: 위는 꽃 선반(90점 이상), 아래는 새싹 모판 ---------- */
-.shelf { position: relative; height: 118px; margin: 0; }
+.shelf { position: relative; margin: 0; --pot-h: 86px; --sprout-h: 80px; }
+/* 선반 높이 = 판 위 면까지 + 화분 키 + 꽃 필 때 커질 자리. 화분·표지·점수가 어디서도 잘리지 않게 */
+.shelf.top { height: calc(var(--sh) * .64 + var(--pot-h) + 10px); }
+.shelf.bottom { height: calc(var(--sh) * .49 + var(--sprout-h) + 10px); }
 /* 선반 그림은 늘리지 않는다: 양 끝(덩굴·둥근 끝)은 원래 비율 그대로, 가운데 판자만 같은 비율로 이어 붙인다 */
 .shelf { --sh: 56px; }
 .shelf.bottom { --sh: 60px; }
@@ -104,28 +107,29 @@ button.stake:active { transform: scale(.92); }
 .shelf.top::after { background-image: url('public/img/garden/shelf-top-l.webp'), url('public/img/garden/shelf-top-r.webp'); }
 .shelf.bottom::before { left: calc(var(--sh) * 130 / 286 - 1px); right: calc(var(--sh) * 130 / 286 - 1px); background-image: url('public/img/garden/shelf-bottom-m.webp'); }
 .shelf.bottom::after { background-image: url('public/img/garden/shelf-bottom-l.webp'), url('public/img/garden/shelf-bottom-r.webp'); }
-.shelf-row { position: absolute; left: 7%; right: 7%; bottom: 24px; z-index: 1; display: flex; gap: 6px; align-items: flex-end; overflow-x: auto; padding-top: 14px; scrollbar-width: none; }
-.shelf.bottom .shelf-row { bottom: 30px; }
+/* 화분은 꽃 선반 앞판 윗면에, 새싹 모종은 모판 테두리 위 흙에 올라앉는다 */
+.shelf-row { position: absolute; left: 6%; right: 6%; bottom: calc(var(--sh) * .64); z-index: 1; display: flex; gap: 12px; align-items: flex-end;
+  overflow-x: auto; padding: 10px 12px 0; scrollbar-width: none; }
+.shelf.bottom .shelf-row { bottom: calc(var(--sh) * .49); }
 .shelf-row::-webkit-scrollbar { display: none; }
 .shelf-empty { font-size: 16px; color: var(--ink-soft); padding: 0 0 18px 6px; white-space: nowrap; }
 .shelf.glow::before, .shelf.glow::after { animation: shelf-glow .9s ease-out; }
 @keyframes shelf-glow { 30% { filter: brightness(1.12) drop-shadow(0 0 12px rgba(255, 214, 120, .9)); } }
 
 /* 꽃 화분·새싹 모종: 이름표 자리에 손글씨를 얹는다 */
-.chip { position: relative; flex: none; width: 76px; aspect-ratio: 192 / 240; background: center / contain no-repeat; transform-origin: 50% 100%; }
+.chip { position: relative; flex: none; height: var(--pot-h); aspect-ratio: 192 / 240; background: center / contain no-repeat; transform-origin: 50% 100%; }
 .chip.pot { background-image: url('public/img/garden/pot.webp'); }
-.chip.sprout { width: 70px; aspect-ratio: 185 / 240; background-image: url('public/img/garden/sprout.webp'); }
+.chip.sprout { height: var(--sprout-h); aspect-ratio: 185 / 240; background-image: url('public/img/garden/sprout.webp'); }
 .chip canvas { position: absolute; display: block; }
 .chip.pot canvas { left: 21%; width: 55%; top: 46%; height: 43%; }
 .chip.sprout canvas { left: 10%; width: 78%; top: 45%; height: 45%; }
 .chip .sc { position: absolute; right: -4px; top: 2px; min-width: 32px; height: 24px; padding: 0 6px; border-radius: 12px; font-size: 13px; font-weight: 600;
   display: grid; place-items: center; background: var(--cream); color: var(--bark); border: 2px solid var(--wood); }
 .chip.pot .sc { background: var(--petal); color: #fff; border-color: var(--petal-d); }
-.chip .lv { position: absolute; left: -6px; top: 2px; width: 24px; height: 27px; background: center / contain no-repeat; }
 .chip.slot { visibility: hidden; }
 .chip.bloom { animation: bloom .7s var(--spring); }
 .chip.grow { animation: grow .6s cubic-bezier(.3, 1.4, .5, 1); }
-@keyframes bloom { 0% { transform: scale(.3, .2); } 50% { transform: scale(1.12, 1.18); } }
+@keyframes bloom { 0% { transform: scale(.3, .2); } 55% { transform: scale(1.08, 1.1); } }
 @keyframes grow { 0% { transform: scaleY(.2) translateY(8px); } }
 
 /* ---------- 쓰기: 가운데 ---------- */
@@ -281,8 +285,7 @@ hangul-writer.beat.last { animation: beat-last .5s ease-out; }
   .beat-heart { grid-area: pad; top: 30%; }
   #model-btn { grid-area: model; } #clear-btn { grid-area: clear; } .tool-btn.can { grid-area: can; } .tool-btn.gate { grid-area: gate; }
   .plank-btn { flex-direction: column; gap: 4px; min-height: 0; height: 100%; padding: 10px 6px 12px; font-size: 16px; --cap: 38px; }
-  .shelf { height: 104px; }
-  .chip { width: 64px; } .chip.sprout { width: 58px; }
+  .shelf { --pot-h: 76px; --sprout-h: 70px; }
   .hero-chick { width: 96px; }
 }
 @media (max-width: 600px) {
@@ -306,12 +309,9 @@ hangul-writer.beat.last { animation: beat-last .5s ease-out; }
   .today .stake .seeds i { width: 8px; height: 9px; }
   .today-count { display: none; }
 
-  .shelf { height: 86px; }
+  .shelf { --pot-h: 62px; --sprout-h: 58px; }
   .shelf { --sh: 42px; } .shelf.bottom { --sh: 46px; }
-  .shelf-row { bottom: 18px; } .shelf.bottom .shelf-row { bottom: 22px; }
-  .chip { width: 50px; } .chip.sprout { width: 46px; }
   .chip .sc { min-width: 26px; height: 19px; font-size: 11px; border-width: 1.5px; }
-  .chip .lv { width: 18px; height: 20px; }
   .shelf-empty { font-size: 13px; padding-bottom: 12px; }
 
   .write-body { gap: 4px 6px; }
@@ -330,10 +330,8 @@ hangul-writer.beat.last { animation: beat-last .5s ease-out; }
 }
 /* 키 작은 스마트폰(주소창이 큰 브라우저 등): 선반과 칠판을 더 줄여 쓰기 칸 자리를 지킨다 */
 @media (max-width: 600px) and (max-height: 720px) {
-  .shelf { height: 70px; }
+  .shelf { --pot-h: 50px; --sprout-h: 47px; }
   .shelf { --sh: 34px; } .shelf.bottom { --sh: 38px; }
-  .shelf-row { bottom: 14px; padding-top: 4px; } .shelf.bottom .shelf-row { bottom: 17px; }
-  .chip { width: 40px; } .chip.sprout { width: 37px; }
   .chip .sc { min-width: 22px; height: 16px; font-size: 10px; }
   .slate { max-width: 92px; } .buddy img { max-width: 90px; }
   .level li { width: 32px; height: 37px; }
@@ -370,9 +368,8 @@ hangul-writer.beat.last { animation: beat-last .5s ease-out; }
   .tool-btn span, .tool-btn.gate span, .tool-btn.gate.ready span { font-size: 12px; padding: 1px 5px; }
   hangul-writer { align-self: start; }
   #shelf-top { grid-area: st; } #shelf-bottom { grid-area: sb; }
-  .shelf { height: auto; min-height: 110px; }
+  .shelf { --pot-h: 64px; --sprout-h: 60px; min-height: 0; }
   .shelf-row { left: 4%; right: 4%; }
-  .chip { width: 52px; } .chip.sprout { width: 48px; }
   .shelf-empty { font-size: 12px; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition: none !important; } }

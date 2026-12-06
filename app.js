@@ -164,7 +164,7 @@ function renderShelves() {
 function makeChip(x) {
   const d = document.createElement('div');
   d.className = 'chip ' + (x.score >= TOP ? 'pot' : 'sprout');
-  d.innerHTML = `<canvas></canvas><span class="sc">${x.score}</span><span class="lv" style="background-image:url(${IMG}${LV_IMG[x.level]}.webp)" title="${x.level + 1}단계"></span>`;
+  d.innerHTML = `<canvas></canvas><span class="sc">${x.score}</span>`;
   requestAnimationFrame(() => drawStrokes(d.querySelector('canvas'), x.strokes, false));
   return d;
 }
