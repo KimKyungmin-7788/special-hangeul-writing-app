@@ -1,0 +1,575 @@
+// 두근두근 한글쓰기 — 쓰기 칸과 채점은 배포된 엔진의 <hangul-writer>가 맡고,
+// 두근두근·점수 연출·3단계 안내선·선반·글자 완성은 이 앱이 정한다. 기록은 이 기기 브라우저(localStorage)에만 남는다.
+import { getTemplate } from 'https://hangeul-one.vercel.app/stable/engine.js';
+
+const ENGINE = 'https://hangeul-one.vercel.app/stable';
+const STAGES = [
+  { name: '자음 친구들 1', c: '#fff2bf', cd: '#efd47e', chars: ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ'] },
+  { name: '자음 친구들 2', c: '#ffd3df', cd: '#f5a9bf', chars: ['ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'] },
+  { name: '모음 친구들 1', c: '#cdf1df', cd: '#96d8b8', chars: ['ㅏ', 'ㅑ', 'ㅓ', 'ㅕ', 'ㅗ'] },
+  { name: '모음 친구들 2', c: '#e5ddff', cd: '#bfaef0', chars: ['ㅛ', 'ㅜ', 'ㅠ', 'ㅡ', 'ㅣ'] },
+];
+// 글자마다 3단계: 성공(90점 이상)할 때마다 안내선이 옅어진다
+const LEVELS = [
+  { name: '진한 안내선', guide: 0.34, accent: 1 },
+  { name: '옅은 안내선', guide: 0.13, accent: 0.55 },
+  { name: '아주 옅은 안내선', guide: 0.045, accent: 0.25 },
+];
+const KEY = 'dugeun-hangeul-levels-v1'; // { 글자: 마친 단계 수 0~3 }
+const SIZE_KEY = 'dugeun-hangeul-pad-size';
+const MODEL_KEY = 'dugeun-hangeul-model';
+const TOP = 90; // 이 점수 이상이면 성공: 위 선반(반짝 글씨)으로, 다음 단계로
+const BEATS = 2; // 펜을 뗀 뒤 두근 횟수(1초에 한 번). 마지막 두근 뒤 1초에 채점
+const BEAT_DELAY = 500; // 펜을 뗀 뒤 첫 두근까지 기다림: 다음 획을 쓰려던 학생을 재촉하지 않게
+
+const starsFor = (score) => (score >= TOP ? 3 : score >= 70 ? 2 : score >= 50 ? 1 : 0);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (id) => document.getElementById(id);
+const wait = (ms) => new Promise((r) => setTimeout(r, reduced ? Math.min(ms, 60) : ms));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장이 막혀도 수업은 계속 */ } },
+};
+
+let done = store.get(KEY, {});
+let cur = { stage: 0, idx: 0 };
+const shelves = {}; // 글자별로 이번에 쓴 글씨 { strokes, score, level }[] (새로고침하면 비워짐)
+
+const lv = (ch) => done[ch] || 0;
+const complete = (ch) => lv(ch) >= 3;
+const stageDone = (s) => STAGES[s].chars.every(complete);
+const unlocked = (s) => s === 0 || stageDone(s - 1);
+const curChar = () => STAGES[cur.stage].chars[cur.idx];
+const level = () => Math.min(lv(curChar()), 2); // 지금 쓰는 단계(0~2). 완성한 글자는 3단계로 계속 연습
+const pips = (n, cls = '') => `<span class="pips ${cls}">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+const starSpans = (n) => [0, 1, 2].map((i) => `<span class="${i < n ? 'on' : ''}">★</span>`).join('');
+
+function show(id) {
+  for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
+  window.scrollTo(0, 0);
+  model.run(id === 'write');
+}
+
+// ---------- 소리 (Web Audio, 첫 터치에서 켜짐) ----------
+let ac = null;
+function audio() {
+  if (!ac) { try { ac = new AudioContext(); } catch { return null; } }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function tone(type, f0, f1, at, dur, vol) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.7);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const sfx = {
+  // 낮은 '쿵': 작은 스피커에서도 들리게 배음을 섞는다(엔진 데모와 같은 소리)
+  heart(s = 1) { tone('sine', 95, 42, 0, 0.2, 0.8 * s); tone('triangle', 190, 84, 0, 0.2, 0.28 * s); },
+  tick(p) { tone('square', 900 + p * 900, 900 + p * 900, 0, 0.035, 0.035); },
+  chime() { [1047, 1319, 1568, 2093].forEach((f, i) => { tone('sine', f, f, i * 0.08, 0.5, 0.22); tone('triangle', f * 2, f * 2, i * 0.08, 0.25, 0.04); }); },
+  sparkle() { for (let i = 0; i < 6; i++) { const f = 2400 + Math.random() * 1800; tone('sine', f, f, 0.05 + i * 0.05, 0.18, 0.06); } },
+  plop() { tone('sine', 620, 240, 0, 0.18, 0.35); },
+  ok() { tone('sine', 660, 660, 0, 0.18, 0.18); tone('sine', 880, 880, 0.1, 0.25, 0.16); },
+  levelUp() { [784, 988, 1175].forEach((f, i) => tone('triangle', f, f, i * 0.09, 0.28, 0.16)); },
+  fanfare() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => { tone('triangle', f, f, i * 0.11, 0.4, 0.2); tone('sine', f * 2, f * 2, i * 0.11, 0.3, 0.06); }); },
+};
+// 진동은 학생이 화면을 한 번이라도 누른 뒤에만(그 전에는 브라우저가 막고 경고를 남긴다)
+const buzz = (p) => {
+  if (!navigator.vibrate || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return;
+  try { navigator.vibrate(p); } catch { /* 진동 없는 기기 */ }
+};
+
+// ---------- 지도 ----------
+function renderMap() {
+  cancelBeat();
+  $('total-done').textContent = Object.values(done).filter((n) => n >= 3).length;
+  const ol = $('stages');
+  ol.innerHTML = '';
+  STAGES.forEach((st, s) => {
+    const li = document.createElement('li');
+    li.className = 'stage' + (unlocked(s) ? '' : ' locked');
+    li.style.setProperty('--c', st.c);
+    li.style.setProperty('--cd', st.cd);
+    li.innerHTML = `<h3><span class="badge">${s + 1}</span>${st.name}</h3><div class="letters"></div>`;
+    const box = li.querySelector('.letters');
+    st.chars.forEach((ch, i) => {
+      const b = document.createElement('button');
+      b.className = 'letter' + (complete(ch) ? ' done' : '');
+      b.setAttribute('aria-label', `${ch} 쓰기, 3단계 중 ${lv(ch)}단계 마침`);
+      b.innerHTML = `${ch}${pips(lv(ch))}`;
+      b.onclick = () => openWrite(s, i);
+      box.append(b);
+    });
+    if (!unlocked(s)) {
+      const lock = document.createElement('div');
+      lock.className = 'lock';
+      lock.innerHTML = `<div><span>🔒</span>${s}단계 글자를 모두 완성하면 열려요</div>`;
+      li.append(lock);
+    }
+    ol.append(li);
+  });
+  show('map');
+}
+
+// ---------- 쓰기 화면 ----------
+const writer = $('writer');
+
+function openWrite(stage, idx) {
+  cancelBeat();
+  cur = { stage, idx };
+  const ch = curChar();
+  $('write-title').textContent = `${stage + 1}단계 · ${STAGES[stage].name} — 오늘 배울 글자`;
+  renderToday();
+  renderShelves();
+  renderLevel(false);
+  renderNext();
+  say(complete(ch) ? `<b>${ch}</b> 완성! 더 연습해도 좋아요` : `<b>${ch}</b>를 손가락으로 따라 써 봐요!`);
+  writer.char = ch; // 바꾸면 칸이 비워진다
+  applyGuide(LEVELS[level()]);
+  model.set(ch);
+  show('write');
+}
+
+// 오늘 배울 글자: 무엇을 완성했고 어디까지 했는지
+function renderToday(justDone) {
+  const st = STAGES[cur.stage];
+  $('today').innerHTML = st.chars.map((c, i) => {
+    const reach = i === 0 || complete(st.chars[i - 1]) || lv(c) > 0;
+    const cls = [complete(c) ? 'done' : '', i === cur.idx ? 'now' : '', reach ? '' : 'locked', c === justDone ? 'just' : ''].join(' ');
+    return `<li class="${cls}" aria-label="${c} ${complete(c) ? '완성' : `${lv(c)}단계 마침`}">${c}${pips(lv(c))}</li>`;
+  }).join('');
+  const n = st.chars.filter(complete).length;
+  $('today-count').innerHTML = `완성<b>${n} / ${st.chars.length}</b>`;
+}
+function renderLevel(animate) {
+  const L = level(), ch = curChar();
+  $('lv-pips').innerHTML = [0, 1, 2].map((i) => `<i class="${i < lv(ch) ? 'on' : i === L ? 'now' : ''}">${i + 1}</i>`).join('');
+  $('lv-txt').textContent = complete(ch) ? '완성! 3단계 연습' : `${L + 1}단계 · ${LEVELS[L].name}`;
+  if (animate) { const el = $('level'); el.classList.remove('up'); void el.offsetWidth; el.classList.add('up'); }
+}
+function renderNext() {
+  const b = $('next-btn'), last = cur.idx === STAGES[cur.stage].chars.length - 1;
+  const ok = complete(curChar());
+  b.classList.toggle('ready', ok);
+  b.textContent = ok ? (last ? '단계 마치기 →' : '다음 글자 →') : '🔒 3단계를 마치면 다음 글자';
+}
+function renderShelves() {
+  const list = shelves[curChar()] || [];
+  for (const [row, top] of [[$('row-top'), true], [$('row-bottom'), false]]) {
+    row.replaceChildren();
+    const mine = list.filter((x) => (x.score >= TOP) === top);
+    if (!mine.length) row.innerHTML = `<span class="shelf-empty">${top ? `${TOP}점을 넘으면 여기로 올라와요` : '연습한 글씨가 모여요'}</span>`;
+    for (const x of mine.slice().reverse()) row.append(makeChip(x));
+  }
+}
+function makeChip(x) {
+  const d = document.createElement('div');
+  d.className = 'chip';
+  d.innerHTML = `<canvas></canvas><span class="sc">${x.score}</span><span class="lv">${x.level + 1}단계</span>`;
+  requestAnimationFrame(() => drawStrokes(d.querySelector('canvas'), x.strokes, false));
+  return d;
+}
+function say(html) {
+  const b = $('bubble');
+  b.innerHTML = html;
+  b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+}
+function buddy(cls) {
+  const img = $('buddy-img');
+  img.classList.remove('hop', 'sway'); void img.offsetWidth; img.classList.add(cls);
+}
+
+// 안내선 진하기: 부품은 다시 그릴 때 --hw-guide를 읽는다(hide-guide를 껐다 켜서 다시 그리게 함)
+let guideNow = LEVELS[0];
+function applyGuide({ guide, accent }) {
+  guideNow = { guide, accent };
+  writer.style.setProperty('--hw-guide', `rgba(245, 169, 191, ${guide})`);
+  writer.style.setProperty('--hw-accent', `rgba(242, 154, 180, ${accent})`);
+  writer.toggleAttribute('hide-guide', true); writer.toggleAttribute('hide-guide', false);
+}
+// 다음 단계로 갈 때 안내선이 스르르 옅어진다
+function fadeGuide(to) {
+  const from = { ...guideNow }, t0 = performance.now(), dur = reduced ? 1 : 900;
+  return new Promise((ok) => {
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 2);
+      applyGuide({ guide: from.guide + (to.guide - from.guide) * e, accent: from.accent + (to.accent - from.accent) * e });
+      p < 1 ? requestAnimationFrame(step) : ok();
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+// 0~1 좌표 획을 캔버스에 그린다(쓰기 칸과 같은 색)
+function drawStrokes(canvas, strokes, guide) {
+  const dpr = window.devicePixelRatio || 1, size = canvas.clientWidth || 82;
+  canvas.width = size * dpr; canvas.height = size * dpr;
+  const c = canvas.getContext('2d');
+  c.setTransform(size * dpr, 0, 0, size * dpr, 0, 0);
+  c.fillStyle = '#fffefb'; c.fillRect(0, 0, 1, 1);
+  if (guide) {
+    c.strokeStyle = '#eadfea'; c.lineWidth = 2 / size; c.setLineDash([6 / size, 6 / size]);
+    c.beginPath(); c.moveTo(0.5, 0); c.lineTo(0.5, 1); c.moveTo(0, 0.5); c.lineTo(1, 0.5); c.stroke(); c.setLineDash([]);
+  }
+  c.strokeStyle = '#4b506b'; c.lineWidth = guide ? 0.04 : 0.06; c.lineCap = 'round'; c.lineJoin = 'round';
+  for (const st of strokes) {
+    if (!st.length) continue;
+    c.beginPath(); c.moveTo(st[0].x, st[0].y);
+    for (const p of st.slice(1)) c.lineTo(p.x, p.y);
+    if (st.length === 1) c.lineTo(st[0].x + 0.001, st[0].y);
+    c.stroke();
+  }
+}
+
+// ---------- 왼쪽 획순 모델링: 획마다 차례로 그려지고 반복 ----------
+const model = (() => {
+  const cv = $('model-canvas');
+  const COLORS = ['#f08aa8', '#6fc29c', '#86aee8', '#b993e6', '#f0ac6b', '#e98fd0'];
+  const DRAW = 900, GAP = 350, HOLD = 1400; // ms
+  let strokes = [], on = store.get(MODEL_KEY, true), running = false, raf = 0, t0 = 0;
+
+  function frame(now) {
+    const dpr = window.devicePixelRatio || 1, size = cv.clientWidth || 190;
+    if (cv.width !== Math.round(size * dpr)) { cv.width = Math.round(size * dpr); cv.height = Math.round(size * dpr); }
+    const c = cv.getContext('2d');
+    c.setTransform(size * dpr, 0, 0, size * dpr, 0, 0);
+    c.clearRect(0, 0, 1, 1);
+    c.strokeStyle = '#efe6ef'; c.lineWidth = 1.5 / size; c.setLineDash([5 / size, 5 / size]);
+    c.beginPath(); c.moveTo(0.5, 0.04); c.lineTo(0.5, 0.96); c.moveTo(0.04, 0.5); c.lineTo(0.96, 0.5); c.stroke(); c.setLineDash([]);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    // 바탕: 글자 전체를 옅게
+    for (const s of strokes) line(c, s.points, '#f3edf3', 0.085);
+    const per = DRAW + GAP, total = strokes.length * per + HOLD;
+    const t = reduced ? total - 1 : (now - t0) % total;
+    strokes.forEach((s, i) => {
+      const local = t - i * per;
+      if (local <= 0) return;
+      const p = Math.min(1, local / DRAW), e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const pts = s.points.slice(0, Math.max(2, Math.ceil(s.points.length * e)));
+      line(c, pts, COLORS[i % COLORS.length], 0.075);
+      if (p < 1) { // 연필 끝
+        const q = pts[pts.length - 1];
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(q.x, q.y, 0.045, 0, Math.PI * 2); c.fill();
+        c.fillStyle = COLORS[i % COLORS.length]; c.beginPath(); c.arc(q.x, q.y, 0.03, 0, Math.PI * 2); c.fill();
+      }
+    });
+    // 시작점 번호는 늘 보인다(지금 그리는 획은 크게)
+    const nowIdx = Math.floor(t / per);
+    strokes.forEach((s, i) => {
+      const p0 = s.points[0], big = i === nowIdx && t - i * per < DRAW;
+      const r = big ? 0.06 : 0.045;
+      c.fillStyle = COLORS[i % COLORS.length]; c.beginPath(); c.arc(p0.x, p0.y, r, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#fff'; c.font = `600 ${big ? 0.07 : 0.055}px ${getComputedStyle(document.body).fontFamily}`;
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), p0.x, p0.y + 0.004);
+    });
+    if (running) raf = requestAnimationFrame(frame);
+  }
+  function line(c, pts, color, w) {
+    c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+    for (const p of pts.slice(1)) c.lineTo(p.x, p.y);
+    c.stroke();
+  }
+  function sync() {
+    $('model-btn').setAttribute('aria-pressed', String(on));
+    $('model-btn-txt').textContent = on ? '모델링 켜짐' : '모델링 꺼짐';
+    cv.hidden = !on; $('model-tag').hidden = !on; $('model-char').hidden = on;
+  }
+  return {
+    set(ch) { strokes = (getTemplate(ch) || { strokes: [] }).strokes; $('model-char').textContent = ch; t0 = performance.now(); },
+    run(want) {
+      cancelAnimationFrame(raf);
+      running = want && on;
+      sync();
+      if (running) raf = requestAnimationFrame(frame);
+    },
+    toggle() { on = !on; store.set(MODEL_KEY, on); t0 = performance.now(); this.run(!$('write').hidden); },
+  };
+})();
+
+// ---------- 쓰기 칸 크기: 처음엔 화면 높이에 맞추고, 손잡이로 바꾸면 그 크기를 기억 ----------
+function fitPad() {
+  const saved = store.get(SIZE_KEY, 0);
+  const auto = innerWidth <= 920 ? 440 : Math.max(300, Math.min(440, innerHeight - 470));
+  writer.setAttribute('size', String(saved || auto));
+}
+writer.addEventListener('hw-resize', (e) => store.set(SIZE_KEY, e.detail.size));
+addEventListener('resize', fitPad);
+fitPad();
+
+// ---------- 두근두근: 펜을 떼면 1초마다 칸이 꿀렁, 마지막 두근 뒤 저절로 채점 ----------
+let beatTimers = [];
+function cancelBeat() {
+  beatTimers.forEach(clearTimeout); beatTimers = [];
+  writer.classList.remove('beat', 'last');
+}
+function pulse(last) {
+  writer.classList.remove('beat', 'last'); void writer.offsetWidth;
+  writer.classList.add('beat'); if (last) writer.classList.add('last');
+  const h = $('beat-heart');
+  h.classList.remove('on', 'last'); void h.offsetWidth;
+  h.classList.add('on'); if (last) h.classList.add('last');
+  sfx.heart(last ? 1.25 : 1);
+  buzz(last ? [40] : [22]);
+}
+function startBeat() {
+  cancelBeat();
+  if (!writer.strokes || !writer.strokes.length) return;
+  for (let i = 0; i < BEATS; i++) beatTimers.push(setTimeout(() => pulse(i === BEATS - 1), BEAT_DELAY + i * 1000));
+  beatTimers.push(setTimeout(() => { cancelBeat(); writer.submit(); }, BEAT_DELAY + BEATS * 1000));
+}
+writer.addEventListener('pointerdown', () => { audio(); cancelBeat(); });
+writer.addEventListener('hw-stroke', startBeat);
+
+// ---------- 채점 → 점수 → 위/아래 선반 → 단계 올림·글자 완성 ----------
+let queue = Promise.resolve();
+writer.addEventListener('hw-submit', (e) => {
+  if (!e.detail.attempt) return; // 아무것도 안 쓰고 제출하면 무시
+  const d = e.detail, ch = curChar(), L = level();
+  queue = queue.then(() => judge(d, ch, L)).catch((err) => console.error(err));
+});
+
+async function judge({ result, feedback, attempt }, ch, L) {
+  const score = Math.round(result.score), top = score >= TOP, n = starsFor(score);
+  const pad = writer.shadowRoot.querySelector('canvas.pad').getBoundingClientRect();
+  const fx = $('fx');
+
+  // 1) 쓴 글씨가 카드로 떠오르며 곧바로 점수 도장 + 별
+  const card = document.createElement('div');
+  card.className = 'judge';
+  Object.assign(card.style, { left: `${pad.left}px`, top: `${pad.top}px`, width: `${pad.width}px`, height: `${pad.height}px` });
+  card.innerHTML = '<canvas></canvas>';
+  fx.append(card);
+  drawStrokes(card.querySelector('canvas'), attempt.strokes, true);
+  card.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04) translateY(-6px)' }], { duration: 220, fill: 'forwards', easing: 'ease-out' });
+  if (!top) card.classList.add('low');
+  card.insertAdjacentHTML('beforeend', `<div class="veil"></div><div class="stamp"><div class="num">0</div><div class="stars">${starSpans(n)}</div></div>`);
+  await countUp(card.querySelector('.num'), score);
+  if (top) { sfx.chime(); buzz([30, 60, 30]); } else if (n) sfx.ok(); else sfx.plop();
+  await wait(top ? 400 : 500);
+
+  // 3) 위(반짝) 또는 아래(연습) 선반으로 날아가기
+  const entry = { strokes: attempt.strokes, score, level: L };
+  (shelves[ch] ||= []).push(entry);
+  const stillHere = ch === curChar() && !$('write').hidden;
+  const before = lv(ch);
+  if (top && L + 1 > before) { done[ch] = L + 1; store.set(KEY, done); }
+  if (!stillHere) { card.remove(); return; } // 그사이 다른 글자로 옮겼으면 기록만
+  const row = top ? $('row-top') : $('row-bottom');
+  row.querySelector('.shelf-empty')?.remove();
+  const chip = makeChip(entry);
+  chip.classList.add('slot');
+  row.prepend(chip);
+  row.scrollLeft = 0;
+  const to = chip.getBoundingClientRect();
+  const dx = to.left - pad.left, dy = to.top - pad.top, s = to.width / pad.width;
+  card.style.transformOrigin = '0 0';
+  card.querySelector('.stamp')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+  card.querySelector('.veil')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+  const frames = top
+    ? [ // 살짝 웅크렸다가 위로 쏙
+      { transform: 'translate(0,0) scale(1.04)', easing: 'ease-out' },
+      { transform: `translate(${dx * 0.05}px, 26px) scale(.96) rotate(2deg)`, offset: 0.18, easing: 'cubic-bezier(.2,.7,.3,1)' },
+      { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(-4deg)` },
+    ]
+    : [ // 살짝 떴다가 아래로 툭
+      { transform: 'translate(0,0) scale(1.04)', easing: 'ease-out' },
+      { transform: `translate(${dx * 0.1}px, -22px) scale(1) rotate(-2deg)`, offset: 0.22, easing: 'cubic-bezier(.55,0,.9,.45)' },
+      { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(3deg)` },
+    ];
+  await card.animate(frames, { duration: reduced ? 1 : top ? 620 : 680, fill: 'forwards' }).finished;
+  card.remove();
+  chip.classList.remove('slot');
+  chip.classList.add(top ? 'land-top' : 'land-bottom');
+
+  // 4) 도착 반응
+  const c = { x: to.left + to.width / 2, y: to.top + to.height / 2 };
+  if (!top) {
+    sfx.plop(); puff(c); buddy('sway');
+    say(`<b>${score}점</b> · ${(feedback && feedback[0]) || '조금만 더! 다시 써 봐요'}`);
+    return;
+  }
+  sfx.sparkle(); burst(c, 30); buddy('hop');
+  const sh = $('shelf-top'); sh.classList.remove('glow'); void sh.offsetWidth; sh.classList.add('glow');
+  renderToday();
+
+  // 5) 단계 올림 또는 글자 완성
+  if (L === 2 && before < 3) {
+    await wait(150);
+    await celebrateLetter(ch);
+    await wait(250);
+    if (ch === curChar() && !$('write').hidden) return advance(); // 다 되면 다음 글자로 저절로
+  } else if (L < 2 && before === L) {
+    await wait(350);
+    await levelUp(L + 1);
+  } else {
+    say(`<b>${score}점!</b> 반짝 글씨예요 ✨`);
+  }
+  renderNext();
+}
+
+async function levelUp(next) {
+  sfx.levelUp();
+  const b = document.createElement('div');
+  b.className = 'banner';
+  b.innerHTML = `${next + 1}단계로! <small>안내선이 더 옅어져요</small>`;
+  $('fx').append(b);
+  b.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.08)', opacity: 1, offset: 0.5 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }],
+    { duration: reduced ? 1 : 450, easing: 'ease-out', fill: 'forwards' });
+  renderLevel(true);
+  say(`좋아요! 이제 <b>${next + 1}단계</b> · ${LEVELS[next].name}`);
+  await fadeGuide(LEVELS[next]);
+  await wait(500);
+  await b.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%,-80%) scale(.9)' }], { duration: reduced ? 1 : 300, fill: 'forwards' }).finished;
+  b.remove();
+}
+
+// 글자 완성: 메달이 뜨고 → 오늘 배울 글자 줄의 제자리로 날아가 꽂힌다
+async function celebrateLetter(ch) {
+  sfx.fanfare(); buzz([40, 80, 40, 80, 60]);
+  const fx = $('fx');
+  const rays = document.createElement('div'); rays.className = 'rays';
+  const m = document.createElement('div');
+  m.className = 'medal';
+  m.innerHTML = `<div class="m-char">${ch}</div><div class="m-pips"><i></i><i></i><i></i></div><div class="m-rib">${ch} 완성!</div>`;
+  fx.append(rays, m);
+  rays.animate([{ transform: 'scale(.2) rotate(0)', opacity: 0 }, { transform: 'scale(1) rotate(40deg)', opacity: 1, offset: 0.3 }, { transform: 'scale(1.1) rotate(120deg)', opacity: 0.9 }],
+    { duration: reduced ? 1 : 1200, easing: 'linear', fill: 'forwards' });
+  m.animate([{ transform: 'scale(0) rotate(-30deg)' }, { transform: 'scale(1.15) rotate(6deg)', offset: 0.6 }, { transform: 'scale(1) rotate(0)' }],
+    { duration: reduced ? 1 : 650, easing: 'ease-out', fill: 'forwards' });
+  const r = m.getBoundingClientRect();
+  setTimeout(() => burst({ x: r.left + r.width / 2, y: r.top + r.height / 2 }, 56), 200);
+  say(`<b>${ch}</b> 완성! 3단계를 모두 해냈어요 🎉`);
+  await wait(850);
+
+  // 오늘 배울 글자 줄의 그 글자 칸으로
+  const tile = $('today').children[STAGES[cur.stage].chars.indexOf(ch)];
+  const tr = tile.getBoundingClientRect(), mr = m.getBoundingClientRect();
+  const dx = tr.left + tr.width / 2 - (mr.left + mr.width / 2), dy = tr.top + tr.height / 2 - (mr.top + mr.height / 2), s = tr.width / mr.width;
+  rays.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
+  await m.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx * 0.2}px, ${dy * 0.2 + 30}px) scale(.8)`, offset: 0.2 }, { transform: `translate(${dx}px, ${dy}px) scale(${s})` }],
+    { duration: reduced ? 1 : 480, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }).finished;
+  m.remove(); rays.remove();
+  renderToday(ch);
+  renderLevel(true);
+  sfx.sparkle(); burst({ x: tr.left + tr.width / 2, y: tr.top + tr.height / 2 }, 18);
+  const st = STAGES[cur.stage];
+  const left = st.chars.filter((c) => !complete(c)).length;
+  say(left ? `<b>${ch}</b> 완성! 남은 글자 <b>${left}개</b>. 다음 글자로 가요 →` : `오늘 배울 글자를 <b>모두 완성</b>했어요!`);
+}
+
+function countUp(el, to) {
+  return new Promise((ok) => {
+    if (reduced) { el.textContent = to; return ok(); }
+    const t0 = performance.now(), dur = 250 + to * 3;
+    let lastTen = -1;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur), v = Math.round(to * (1 - Math.pow(1 - p, 3)));
+      el.textContent = v;
+      if (Math.floor(v / 10) !== lastTen) { lastTen = Math.floor(v / 10); sfx.tick(v / 100); }
+      p < 1 ? requestAnimationFrame(step) : ok();
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+// 성공 도착: 파스텔 색종이와 별이 터진다
+function burst({ x, y }, count) {
+  if (reduced) return;
+  const colors = ['#ffd3df', '#f5a9bf', '#fff2bf', '#efd47e', '#cdf1df', '#96d8b8', '#e5ddff', '#bfaef0', '#d5ebff'];
+  for (let i = 0; i < count; i++) {
+    const b = document.createElement('div');
+    const star = i % 5 === 0;
+    b.className = 'bit' + (star ? ' star' : '');
+    if (star) b.textContent = '★'; else b.style.background = colors[i % colors.length];
+    if (!star && i % 3 === 0) b.style.borderRadius = '50%';
+    b.style.left = `${x - 6}px`; b.style.top = `${y - 6}px`;
+    $('fx').append(b);
+    const a = Math.random() * Math.PI * 2, r = 70 + Math.random() * 160;
+    const tx = Math.cos(a) * r, ty = Math.sin(a) * r * 0.8 - 40, rot = (Math.random() - 0.5) * 720;
+    b.animate([
+      { transform: 'translate(0,0) scale(.4) rotate(0)', opacity: 1 },
+      { transform: `translate(${tx}px, ${ty}px) scale(1) rotate(${rot / 2}deg)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${tx * 1.15}px, ${ty + 140}px) scale(.8) rotate(${rot}deg)`, opacity: 0 },
+    ], { duration: 900 + Math.random() * 500, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' }).finished.then(() => b.remove());
+  }
+}
+// 연습 도착: 작은 먼지가 퐁
+function puff({ x, y }) {
+  if (reduced) return;
+  for (let i = 0; i < 8; i++) {
+    const b = document.createElement('div');
+    b.className = 'bit';
+    Object.assign(b.style, { left: `${x - 6}px`, top: `${y + 30}px`, background: '#cdf1df', borderRadius: '50%' });
+    $('fx').append(b);
+    const dir = i < 4 ? -1 : 1, tx = dir * (20 + Math.random() * 40), ty = -8 - Math.random() * 18;
+    b.animate([
+      { transform: 'translate(0,0) scale(.6)', opacity: 0.9 },
+      { transform: `translate(${tx}px, ${ty}px) scale(1.4)`, opacity: 0 },
+    ], { duration: 500 + Math.random() * 200, easing: 'ease-out', fill: 'forwards' }).finished.then(() => b.remove());
+  }
+}
+
+// ---------- 버튼 ----------
+$('model-btn').onclick = () => model.toggle();
+$('clear-btn').onclick = () => { cancelBeat(); writer.clear(); };
+$('submit-btn').onclick = () => { audio(); cancelBeat(); writer.submit(); };
+$('next-btn').onclick = () => {
+  const b = $('next-btn');
+  if (!complete(curChar())) { // 3단계를 다 해야 다음 글자로
+    b.classList.remove('wiggle'); void b.offsetWidth; b.classList.add('wiggle');
+    say(`<b>${level() + 1}단계</b>에서 ${TOP}점을 넘으면 다음으로 가요!`);
+    return;
+  }
+  advance();
+};
+
+// 다음 글자로: 아직 완성 안 한 다음 글자로 화면이 옆으로 스르르 넘어간다. 다 완성했으면 단계 완료 화면
+async function advance() {
+  const st = STAGES[cur.stage], n = st.chars.length;
+  let next = -1;
+  for (let k = 1; k <= n; k++) { const i = (cur.idx + k) % n; if (!complete(st.chars[i])) { next = i; break; } }
+  if (next < 0 && cur.idx < n - 1) next = cur.idx + 1; // 모두 완성했어도 뒤 글자를 다시 보러 가는 경우
+  if (next >= 0) {
+    cancelBeat();
+    const parts = ['.write-body', '#shelf-top', '#shelf-bottom'].map((q) => document.querySelector(q));
+    const dur = reduced ? 1 : 260;
+    await Promise.all(parts.map((el) => el.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(-60px)', opacity: 0 }],
+      { duration: dur, easing: 'ease-in', fill: 'forwards' }).finished));
+    openWrite(cur.stage, next);
+    say(`이번엔 <b>${st.chars[next]}</b>! 따라 써 봐요`);
+    parts.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+    parts.forEach((el) => el.animate([{ transform: 'translateX(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: reduced ? 1 : 320, easing: 'cubic-bezier(.2,.8,.3,1)' }));
+    return;
+  }
+  if (stageDone(cur.stage)) {
+    cancelBeat();
+    $('clear-title').textContent = `${cur.stage + 1}단계 완료! 🎉`;
+    $('clear-letters').innerHTML = st.chars.map((c, i) => `<li style="animation-delay:${i * 0.08}s">${c}</li>`).join('');
+    $('clear-sub').textContent = cur.stage < STAGES.length - 1 ? `오늘 배운 글자를 모두 완성했어요. ${cur.stage + 2}단계가 열렸어요.` : '모든 글자를 완성했어요!';
+    show('clear');
+    sfx.fanfare();
+    const r = document.querySelector('.clear-card').getBoundingClientRect();
+    setTimeout(() => burst({ x: r.left + r.width / 2, y: r.top + 110 }, 60), 120);
+  } else {
+    renderMap();
+  }
+}
+$('today').addEventListener('click', (e) => { // 오늘 배울 글자 줄에서 이미 다다른 글자로 바로 가기
+  const li = e.target.closest('li'); if (!li || li.classList.contains('locked')) return;
+  openWrite(cur.stage, [...$('today').children].indexOf(li));
+});
+$('home-btn').onclick = renderMap;
+$('clear-home').onclick = renderMap;
+
+// 엔진 버전을 작게 보여 준다
+fetch(`${ENGINE}/version.json`, { cache: 'no-store' })
+  .then((r) => r.json())
+  .then((v) => { $('engine-ver').textContent = `쓰기 엔진 ${v.engine}`; })
+  .catch(() => { $('engine-ver').textContent = '쓰기 엔진 버전을 못 읽었어요'; });
+
+renderMap();
