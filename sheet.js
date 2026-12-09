@@ -14,10 +14,13 @@ const line = (pts, sx = 100, sy = 100) => 'M' + pts.map((p) => `${(p.x * sx).toF
 // 칸 하나(SVG, 0~100): 십자 보조선 + 단계별 안내선
 function letterBox(t, kind, mm) {
   let g = '<path d="M50 4 V96 M4 50 H96" stroke="#ece2d2" stroke-width=".8" stroke-dasharray="3 3"/>';
+  let under = '';
   t.strokes.forEach((s, i) => {
     const d = line(s.points), p0 = s.points[0];
     if (kind === 'model') {
-      g += `<path d="${d}" fill="none" stroke="${STROKE_COLORS[i % 6]}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr${i % 6})"/>`;
+      // 본보기: 연한 글자 모양 위에 가는 색 선과 작은 화살촉(화살촉 크기는 선 굵기와 따로 고정)
+      under += `<path d="${d}" fill="none" stroke="#efe6d6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
+      g += `<path d="${d}" fill="none" stroke="${STROKE_COLORS[i % 6]}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arr${i % 6})"/>`;
     } else if (kind === 1) {
       g += `<path d="${d}" fill="none" stroke="#c4c4c4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`;
     } else if (kind === 2) {
@@ -32,10 +35,10 @@ function letterBox(t, kind, mm) {
     let p = { x: s.points[0].x, y: s.points[0].y };
     while (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.1)) p = { x: p.x - 0.03, y: p.y + 0.1 };
     placed.push(p);
-    g += `<circle cx="${p.x * 100}" cy="${p.y * 100}" r="5.2" fill="#fff" stroke="${STROKE_COLORS[i % 6]}" stroke-width="1.4"/><text x="${p.x * 100}" y="${p.y * 100 + 2.6}" text-anchor="middle" font-size="7.5" font-weight="600" fill="${STROKE_COLORS[i % 6]}">${i + 1}</text>`;
+    g += `<circle cx="${p.x * 100}" cy="${p.y * 100}" r="4.6" fill="#fff" stroke="${STROKE_COLORS[i % 6]}" stroke-width="1.2"/><text x="${p.x * 100}" y="${p.y * 100 + 2.4}" text-anchor="middle" font-size="6.6" font-weight="600" fill="${STROKE_COLORS[i % 6]}">${i + 1}</text>`;
   });
-  const defs = kind === 'model' ? `<defs>${STROKE_COLORS.map((c, i) => `<marker id="arr${i}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto-start-reverse"><path d="M0 1 L9 5 L0 9 z" fill="${c}"/></marker>`).join('')}</defs>` : '';
-  return `<svg class="box" viewBox="0 0 100 100" style="width:${mm}mm;height:${mm}mm" aria-hidden="true">${defs}${g}</svg>`;
+  const defs = kind === 'model' ? `<defs>${STROKE_COLORS.map((c, i) => `<marker id="arr${i}" viewBox="0 0 10 10" refX="7" refY="5" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="${c}"/></marker>`).join('')}</defs>` : '';
+  return `<svg class="box" viewBox="0 0 100 100" style="width:${mm}mm;height:${mm}mm" aria-hidden="true">${defs}${under}${g}</svg>`;
 }
 
 function renderLetter(ch) {
