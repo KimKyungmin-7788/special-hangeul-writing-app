@@ -250,7 +250,10 @@ function renderZones() {
 }
 function renderZone(z, now) {
   const [d, t] = zoneProg(z), nx = zoneNext(z), open = zoneOpen(z);
-  $('zone-title').innerHTML = `<i>${z + 1}</i>${BIG[z].name}`;
+  $('zone-title').textContent = BIG[z].name;
+  // 팻말 아래 씨앗이 무슨 뜻인지 그림으로 알려 준다
+  const sn = z === 0 ? 4 : 3;
+  $('zone-legend').innerHTML = `팻말 아래 ${seeds(1, sn)} 씨앗은 마친 ${z === 0 ? '걸음' : '단계'}이에요. ${sn}개를 다 모으면 ${done3} 완성!`;
   $('zone-sub').textContent = ZONES[z].sub;
   $('zone-bar').style.width = `${(d / t) * 100}%`;
   $('zone-count').textContent = `${t}개 중 ${d}개 꽃 핌`;
@@ -270,7 +273,7 @@ function renderZone(z, now) {
     const isP = z === 0, ok = isP || unlocked(bd.s);
     const n = bd.items.filter((it) => (isP ? pDone(it.id) : complete(it))).length;
     li.className = 'bed' + (isP ? ' prep' : '') + (ok ? '' : ' locked') + (n === bd.items.length ? ' full' : '');
-    li.innerHTML = `<h3><i class="bed-no">${k + 1}</i>${bd.name}<span class="bed-count"><img src="${IMG}${n === bd.items.length ? 'lv-flower' : n ? 'lv-sprout' : 'lv-seed'}.webp" alt="">${n}/${bd.items.length}</span></h3><div class="bed-soil"></div>`;
+    li.innerHTML = `<h3>${bd.name}<span class="bed-count"><img src="${IMG}${n === bd.items.length ? 'lv-flower' : n ? 'lv-sprout' : 'lv-seed'}.webp" alt="">${n}/${bd.items.length}</span></h3><div class="bed-soil"></div>`;
     li.querySelector('.bed-soil').innerHTML = bd.items.map((it, i) => {
       const isNext = nx && (isP ? nx.b === bd.b && nx.i === i : nx.s === bd.s && nx.i === i);
       return isP
@@ -1348,6 +1351,12 @@ $('landing-start-2').onclick = enterGarden;
 // 처음이면 '시작하기', 실력을 본 적 있으면 '이어서 하기'
 function showLanding() { $('landing-start-txt').textContent = place ? '이어서 하기' : '시작하기'; show('landing'); }
 $('intro-btn').onclick = () => { cancelBeat(); showLanding(); };
+$('teacher-btn').onclick = () => {
+  const p = $('teacher-panel'), open = p.hidden;
+  p.hidden = !open;
+  $('teacher-btn').setAttribute('aria-expanded', open);
+  $('teacher-btn').textContent = open ? '선생님 메뉴 ▴' : '선생님 메뉴 ▾';
+};
 
 // 엔진 버전을 작게 보여 준다
 fetch(`${ENGINE}/version.json`, { cache: 'no-store' })

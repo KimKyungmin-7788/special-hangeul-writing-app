@@ -50,6 +50,7 @@ h1 em { font-style: normal; color: var(--petal-d); }
 .bloom-count { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 30px; color: var(--bark);
   background: var(--cream); border: 3px solid var(--wood); border-radius: 999px; padding: 6px 18px 6px 8px; box-shadow: 0 4px 0 var(--wood-d); }
 .bloom-count img { width: 40px; height: auto; }
+.bloom-count .bc-txt { font-size: 16px; font-weight: 600; color: var(--ink-soft); }
 
 .beds { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
 .bed { position: relative; padding: 0 12px 14px; }
@@ -71,7 +72,7 @@ h1 em { font-style: normal; color: var(--petal-d); }
 .stake.done { background-image: url('public/img/garden/stake-done.webp'); }
 .stake .ch { position: absolute; left: 11%; right: 9%; top: 20%; height: 34%; display: grid; place-items: center; font-size: 28px; font-weight: 600; color: var(--bark); line-height: 1; }
 .stake .seeds { position: absolute; left: 0; right: 0; top: 55%; display: flex; justify-content: center; gap: 3px; }
-.stake .seeds i { width: 11px; height: 12px; background: url('public/img/garden/seed.webp') center / contain no-repeat; opacity: .22; filter: grayscale(1); }
+.stake .seeds i { width: 11px; height: 12px; background: url('public/img/garden/seed.webp') center / contain no-repeat; opacity: .35; filter: grayscale(1); }
 .stake .seeds i.on { opacity: 1; filter: none; }
 /* 완성 표시: 금빛 별 3개 */
 .done3 { display: inline-flex; gap: 2px; }
@@ -216,7 +217,7 @@ hangul-writer.beat.last, .prep-pad.beat.last { animation: beat-last .5s ease-out
   transition: transform .25s var(--spring), background .2s; }
 .zones .z-img { height: 120px; width: auto; max-width: 96%; object-fit: contain; object-position: bottom; filter: drop-shadow(0 6px 6px rgba(125, 85, 50, .18)); }
 .zones .z-name { display: inline-flex; align-items: center; gap: 6px; font-size: 21px; font-weight: 600; color: var(--bark); white-space: nowrap; }
-.zones .z-name i, .zone-head h2 i, .bed-no { display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; border-radius: 50%; font-style: normal; font-size: .8em;
+.zones .z-name i { display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; border-radius: 50%; font-style: normal; font-size: .8em;
   color: var(--cream); background: var(--wood-d); }
 .zones .z-count { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; color: var(--ink-soft); }
 .zones .z-count img { width: 20px; height: auto; }
@@ -243,7 +244,10 @@ button.next-up:active { transform: scale(.96); }
 .zone-bar { grid-column: 2; height: 12px; border-radius: 999px; background: rgba(185, 128, 60, .18); overflow: hidden; }
 .zone-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--leaf), var(--leaf-d)); transition: width .6s var(--spring); }
 .zone-head b { grid-column: 3; grid-row: 1 / span 2; font-size: 17px; color: var(--leaf-d); white-space: nowrap; }
-.bed h3 .bed-no { font-size: 15px; }
+.zone-head .legend { grid-column: 1 / -1; margin: 6px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 15px; color: var(--ink-soft); }
+.legend .seeds { display: inline-flex; gap: 3px; }
+.legend .seeds i { width: 13px; height: 14px; background: url('public/img/garden/seed.webp') center / contain no-repeat; opacity: .35; filter: grayscale(1); }
+.legend .seeds i.on { opacity: 1; filter: none; }
 .bed h3 .bed-count { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; font-size: 16px; color: var(--ink-soft); }
 .bed h3 .bed-count img { width: 22px; }
 .bed.full .bed-soil { border-style: solid; border-color: rgba(95, 140, 75, .45); background: linear-gradient(180deg, rgba(240, 250, 228, .9), rgba(220, 238, 200, .85)); }
@@ -455,6 +459,9 @@ button.next-up:active { transform: scale(.96); }
 .home-chip { display: inline-flex; align-items: center; gap: 6px; }
 .home-chip img { width: 24px; height: 24px; }
 a.share-chip { text-decoration: none; }
+.teacher-btn { padding: 5px 12px; font-size: 14px; color: var(--ink-soft); background: transparent; border: 1.5px dashed rgba(185, 128, 60, .45); border-radius: 999px; }
+.teacher-panel { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin: -8px 4px 14px; }
+.teacher-panel[hidden] { display: none; }
 
 /* ---------- 자료로 써도 될지 묻기 ---------- */
 .consent { display: grid; place-items: center; min-height: 100dvh; }

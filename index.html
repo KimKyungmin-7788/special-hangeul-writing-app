@@ -133,9 +133,13 @@
       <h1 id="map-title">두근두근 <em>한글쓰기</em></h1>
       <p class="hero-sub">병아리의 글씨 정원 · 글자를 써서 꽃을 피워요</p>
     </div>
-    <div class="bloom-count" aria-label="완성한 글자"><img src="public/img/garden/lv-flower.webp" alt="" width="44" height="44"><b id="total-done">0</b></div>
+    <div class="bloom-count" aria-label="완성한 글자 수"><img src="public/img/garden/lv-flower.webp" alt="" width="44" height="44"><span class="bc-txt">핀 꽃</span><b id="total-done">0</b></div>
   </header>
+  <!-- 학생 화면은 단순하게: 선생님용 도구는 단추 하나 뒤에 모은다 -->
   <div class="map-tools">
+    <button class="teacher-btn" id="teacher-btn" aria-expanded="false" aria-controls="teacher-panel">선생님 메뉴 ▾</button>
+  </div>
+  <div class="teacher-panel" id="teacher-panel" hidden>
     <button class="share-chip" id="share-chip"></button>
     <button class="share-chip" id="place-btn">처음 실력 보기</button>
     <button class="share-chip home-chip" id="intro-btn"><img src="public/img/garden/home.webp" alt="" width="24" height="24">처음 화면</button>
@@ -150,6 +154,7 @@
       <p id="zone-sub"></p>
       <div class="zone-bar" aria-hidden="true"><i id="zone-bar"></i></div>
       <b id="zone-count"></b>
+      <p class="legend" id="zone-legend"></p>
     </header>
     <ol id="zone-beds" class="beds"></ol>
   </section>
