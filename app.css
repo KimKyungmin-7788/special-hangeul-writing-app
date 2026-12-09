@@ -175,8 +175,22 @@ hangul-writer {
 hangul-writer::part(pad) { background: url('public/img/garden/pad.webp') center / 100% 100% no-repeat; border: 0;
   box-shadow: 0 10px 18px rgba(125, 85, 50, .18); }
 /* 두근: 펜을 떼면 1초마다 칸이 한 번 꿀렁 */
-hangul-writer.beat { animation: beat .42s ease-out; }
-hangul-writer.beat.last { animation: beat-last .5s ease-out; }
+hangul-writer.beat, .prep-pad.beat { animation: beat .42s ease-out; }
+hangul-writer.beat.last, .prep-pad.beat.last { animation: beat-last .5s ease-out; }
+/* 손 풀기 활동지: 흙밭 그림은 정사각이라 늘리지 않고, 같은 색의 밭 바탕을 CSS로 깐다 */
+.prep-pad { position: relative; width: 440px; aspect-ratio: 118 / 58; border-radius: 18px; transform-origin: 50% 40%;
+  background: radial-gradient(ellipse at 50% 40%, #fdf4df, #f1dfba); box-shadow: inset 0 0 0 3px rgba(185, 128, 60, .3), 0 10px 18px rgba(125, 85, 50, .18); }
+.prep-pad canvas { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 18px; }
+.level li[data-step] { cursor: pointer; }
+.lv-txt .tries { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: -2px; }
+.lv-txt .tries i { width: 15px; height: 17px; background: url('public/img/garden/lv-flower.webp') center / contain no-repeat; opacity: .22; filter: grayscale(1); }
+.lv-txt .tries i.on { opacity: 1; filter: none; }
+.judge .stars.big img { width: 60px; }
+.stake .ch svg { width: 90%; height: auto; color: var(--bark); }
+.medal .m-char svg { width: 94%; height: auto; }
+.map-group { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 6px 6px 10px; font-size: 22px; color: var(--bark); }
+.map-group small { font-size: 15px; font-weight: 400; color: var(--ink-soft); }
+#prep-beds { margin-bottom: 22px; }
 @keyframes beat { 18% { transform: scale(1.03); filter: drop-shadow(0 0 14px rgba(247, 168, 162, .7)); } 40% { transform: scale(.99); } }
 @keyframes beat-last { 18% { transform: scale(1.055); filter: drop-shadow(0 0 22px rgba(247, 168, 162, .85)); } 42% { transform: scale(.98); } }
 .beat-heart { position: absolute; z-index: 3; top: 92px; left: 50%; margin-left: -28px; width: 56px; height: 56px; display: grid; place-items: center;
@@ -347,7 +361,7 @@ hangul-writer.beat.last { animation: beat-last .5s ease-out; }
   .bubble { grid-area: bub; align-self: center; margin: 0; border-radius: 18px; }
   .bubble::after { display: none; }
   .buddy img { grid-area: chick; justify-self: center; width: 100%; max-width: 140px; }
-  hangul-writer { grid-area: pad; justify-self: center; }
+  hangul-writer, .prep-pad { grid-area: pad; justify-self: center; }
   .beat-heart { grid-area: pad; top: 30%; }
   #model-btn { grid-area: model; } #clear-btn { grid-area: clear; } .tool-btn.can { grid-area: can; } .tool-btn.gate { grid-area: gate; }
   .plank-btn { flex-direction: column; gap: 4px; min-height: 0; height: 100%; padding: 10px 6px 12px; font-size: 16px; --cap: 38px; }
@@ -434,7 +448,7 @@ hangul-writer.beat.last { animation: beat-last .5s ease-out; }
   .side.left { grid-area: left; } .side.right { grid-area: right; }
   .stage-pad { display: grid; grid-area: center; justify-items: center; gap: 2px; position: relative; }
   .side .plank-btn { width: 100%; }
-  .slate, .level, .lv-txt, hangul-writer, .beat-heart, .bubble, .buddy img, #model-btn, #clear-btn, .tool-btn { grid-area: auto; }
+  .slate, .level, .lv-txt, hangul-writer, .prep-pad, .beat-heart, .bubble, .buddy img, #model-btn, #clear-btn, .tool-btn { grid-area: auto; }
   .beat-heart { top: 40%; }
   .level { gap: 8px; } .level li { width: 34px; height: 39px; } .level li b { width: 16px; height: 16px; font-size: 10px; }
   .lv-txt { display: none; }

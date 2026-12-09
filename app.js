@@ -1,6 +1,8 @@
 // 두근두근 한글쓰기 — 쓰기 칸과 채점은 배포된 엔진의 <hangul-writer>가 맡고,
 // 두근두근·점수 연출·3단계 안내선·선반·글자 완성은 이 앱이 정한다. 기록은 이 기기 브라우저(localStorage)에만 남는다.
 import { getTemplate } from 'https://hangeul-one.vercel.app/stable/engine.js';
+// 손 풀기(쓰기 준비) 21종: 모양 데이터와 채점은 엔진의 prewrite.js를 주소로 불러온다(복사하지 않음)
+import { ITEMS as P_ITEMS, AREAS as P_AREAS, SHEET_W, PREP_VERSION, parsePath, resample, keyPoints, observe, sayFor, stepTol, obsCodes } from 'https://hangeul-one.vercel.app/stable/prewrite.js';
 
 const ENGINE = 'https://hangeul-one.vercel.app/stable';
 const STAGES = [
@@ -27,6 +29,14 @@ const SUPABASE_URL = 'https://pbpkoumwdjjciayxpbti.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Al-2MssElYz-dnvHv9XUvg_wQCvleWp';
 const isGrade = (g) => /^(중-[1-3]|고-[1-3]|전-[1-3])$/.test(g); // 만 14세 이상만 받으므로 초등은 없음
 const isWriter = (w) => /^앱-(중-[1-3]|고-[1-3]|전-[1-3])-[0-9]{3,5}$/.test(w); // 번호는 서버가 학년마다 차례로 매긴다
+// 손 풀기: 모양마다 4걸음. 걸음마다 숙달하면 다음 걸음으로, 4걸음을 마치면 그 모양에 꽃이 핀다
+const P_STEPS = ['흙길 안에서', '점선 따라', '점 잇기', '보고 그리기'];
+const P_IMG = ['lv-seed', 'lv-sprout', 'lv-flower', 'pot']; // 걸음 표지
+const P_BEDS = P_AREAS.map((a) => ({ ...a, items: P_ITEMS.filter((it) => it.area === a.key) }));
+const PREP_KEY = 'dugeun-hangeul-prep-v1'; // { 모양 id: { step 지금 걸음 1~4, cleared 마친 걸음 0~4, hist 지금 걸음의 별 기록 } }
+// 숙달 기준은 엔진 docs/prewrite.md와 같다(최근 5번 중 4번 별 3개면 다음 걸음, 별 1개가 3번 이어지면 한 걸음 뒤로).
+// 엔진 stable에 stepDecision이 올라오면 그 함수로 바꾼다
+const MASTER = { window: 5, need: 4, failRun: 3 };
 const TOP = 90; // 이 점수 이상이면 성공: 위 선반(반짝 글씨)으로, 다음 단계로
 const BEATS = 2; // 펜을 뗀 뒤 두근 횟수(1초에 한 번). 마지막 두근 뒤 1초에 채점
 const BEAT_DELAY = 500; // 펜을 뗀 뒤 첫 두근까지 기다림: 다음 획을 쓰려던 학생을 재촉하지 않게
@@ -45,6 +55,9 @@ let share = store.get(SHARE_KEY, null); // null이면 아직 안 물어봄
 let outbox = store.get(OUTBOX_KEY, []);
 let engineVersion = '';
 let cur = { stage: 0, idx: 0 };
+let prep = store.get(PREP_KEY, {});
+let mode = 'hangul'; // 쓰기 화면이 지금 글자(hangul)인지 손 풀기(prep)인지
+let pcur = { bed: 0, idx: 0 };
 const shelves = {}; // 글자별로 이번에 쓴 글씨 { strokes, score, level }[] (새로고침하면 비워짐)
 
 const lv = (ch) => done[ch] || 0;
@@ -53,12 +66,18 @@ const stageDone = (s) => STAGES[s].chars.every(complete);
 const unlocked = (s) => s === 0 || stageDone(s - 1);
 const curChar = () => STAGES[cur.stage].chars[cur.idx];
 const level = () => Math.min(lv(curChar()), 2); // 지금 쓰는 단계(0~2). 완성한 글자는 3단계로 계속 연습
+const pst = (id) => prep[id] || { step: 1, cleared: 0, hist: [] };
+const pDone = (id) => pst(id).cleared >= 4;
+const pItem = () => P_BEDS[pcur.bed].items[pcur.idx];
+const pKey = (it) => `P${it.id}`; // 서버 글자 칸(엔진과 같은 약속)
+const shapeSvg = (it) => `<svg viewBox="-4 -4 118 58" aria-hidden="true"><path d="${it.d}" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const IMG = 'public/img/garden/';
 const LV_IMG = ['lv-seed', 'lv-sprout', 'lv-flower']; // 3단계 표지: 씨앗 → 새싹 → 꽃
-const seeds = (n) => `<span class="seeds">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+const seeds = (n, max = 3) => `<span class="seeds">${Array.from({ length: max }, (_, i) => i).map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
 const stars = (n) => [0, 1, 2].map((i) => `<img src="${IMG}lv-flower.webp" alt="" class="${i < n ? 'on' : ''}">`).join('');
 // 정원 팻말: 글자 + 씨앗 3개(마친 단계)
-const stake = (ch, cls = '', tag = 'li', attrs = '') => `<${tag} class="stake ${cls}" ${attrs}><span class="ch">${ch}</span>${seeds(lv(ch))}</${tag}>`;
+const stake = (ch, cls = '', tag = 'li', attrs = '', sd = seeds(lv(ch))) => `<${tag} class="stake ${cls}" ${attrs}><span class="ch">${ch}</span>${sd}</${tag}>`;
+const pStake = (it, cls = '', tag = 'li', attrs = '') => stake(shapeSvg(it), cls, tag, attrs, seeds(pst(it.id).cleared, 4));
 
 function show(id) {
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
@@ -105,6 +124,17 @@ function renderMap() {
   cancelBeat();
   $('total-done').textContent = Object.values(done).filter((n) => n >= 3).length;
   renderShareChip();
+  const pb = $('prep-beds');
+  pb.innerHTML = '';
+  P_BEDS.forEach((bd, b) => { // 손 풀기 꽃밭은 잠그지 않는다(학생에 따라 건너뛰거나 함께 해도 됨)
+    const li = document.createElement('li'), n = bd.items.filter((it) => pDone(it.id)).length;
+    li.className = 'bed prep';
+    li.innerHTML = `<h3><img src="${IMG}${n === bd.items.length ? 'lv-flower' : n ? 'lv-sprout' : 'lv-seed'}.webp" alt="">${bd.name}</h3><div class="bed-soil"></div>`;
+    li.querySelector('.bed-soil').innerHTML = bd.items.map((it, i) =>
+      pStake(it, pDone(it.id) ? 'done' : '', 'button', `data-i="${i}" aria-label="${it.name} 그리기, 4걸음 중 ${pst(it.id).cleared}걸음 마침"`)).join('');
+    li.querySelectorAll('button.stake').forEach((btn) => { btn.onclick = () => startPrep(b, +btn.dataset.i); });
+    pb.append(li);
+  });
   const ol = $('stages');
   ol.innerHTML = '';
   STAGES.forEach((st, s) => {
@@ -127,8 +157,15 @@ const writer = $('writer');
 // 처음 글자를 쓰기 시작할 때 한 번만 자료로 써도 될지 묻는다
 const startWrite = (stage, idx) => (share === null ? openConsent(() => openWrite(stage, idx)) : openWrite(stage, idx));
 
+function setMode(m) {
+  mode = m;
+  writer.hidden = m === 'prep';
+  pad.el.hidden = m !== 'prep';
+}
+
 function openWrite(stage, idx) {
   cancelBeat();
+  setMode('hangul');
   cur = { stage, idx };
   const ch = curChar();
   $('write-title').textContent = `${stage + 1}단계 · ${STAGES[stage].name} — 오늘 배울 글자`;
@@ -144,8 +181,34 @@ function openWrite(stage, idx) {
   show('write');
 }
 
+// 손 풀기: 같은 쓰기 화면에 흙밭 활동지를 끼운다. 정원 연출(두근두근·별 도장·선반·배너·메달)은 글자와 같다
+const startPrep = (b, i) => (share === null ? openConsent(() => openPrep(b, i)) : openPrep(b, i));
+function openPrep(b, i) {
+  cancelBeat();
+  setMode('prep');
+  pcur = { bed: b, idx: i };
+  const it = pItem();
+  $('write-title').textContent = `손 풀기 · ${P_BEDS[b].name} — ${it.name}`;
+  renderToday();
+  renderShelves();
+  renderLevel(false);
+  renderNext();
+  buddy(null);
+  say(pDone(it.id) ? `<b>${it.name}</b> 완성! 더 연습해도 좋아요` : `씨앗에서 꽃까지 이어 그려요! <b>${it.name}</b>`);
+  pad.set(it);
+  model.setShape(it);
+  show('write');
+}
+
 // 오늘 배울 글자: 무엇을 완성했고 어디까지 했는지
 function renderToday(justDone) {
+  if (mode === 'prep') {
+    const bd = P_BEDS[pcur.bed];
+    $('today').innerHTML = bd.items.map((it, i) => pStake(it, [pDone(it.id) ? 'done' : '', i === pcur.idx ? 'now' : '', it.id === justDone ? 'just' : ''].join(' '), 'li',
+      `aria-label="${it.name} ${pDone(it.id) ? '완성' : `${pst(it.id).cleared}걸음 마침`}"`)).join('');
+    $('today-count').innerHTML = `완성<b>${bd.items.filter((it) => pDone(it.id)).length} / ${bd.items.length}</b>`;
+    return;
+  }
   const st = STAGES[cur.stage];
   $('today').innerHTML = st.chars.map((c, i) => {
     const reach = i === 0 || complete(st.chars[i - 1]) || lv(c) > 0;
@@ -156,31 +219,46 @@ function renderToday(justDone) {
   $('today-count').innerHTML = `완성<b>${n} / ${st.chars.length}</b>`;
 }
 function renderLevel(animate) {
+  if (mode === 'prep') renderPrepLevel();
+  else renderLetterLevel();
+  if (animate) { const el = $('level'); el.classList.remove('up'); void el.offsetWidth; el.classList.add('up'); }
+}
+function renderPrepLevel() {
+  const s = pst(pItem().id), recent = s.hist.slice(-MASTER.window);
+  $('level').innerHTML = P_STEPS.map((name, i) => `<li class="${i === s.step - 1 ? 'now' : i < s.cleared ? 'on' : ''}" style="background-image:url(${IMG}${P_IMG[i]}.webp)" data-step="${i + 1}" role="button" aria-label="${i + 1}걸음(${name})으로 가기"><b>${i + 1}</b></li>`).join('');
+  // 지금 걸음의 최근 5번: 별 3개면 꽃. 꽃 4개가 모이면 다음 걸음
+  const dots = recent.map((x) => `<i class="${x === 3 ? 'on' : ''}"></i>`).join('') + '<i></i>'.repeat(MASTER.window - recent.length);
+  $('lv-txt').innerHTML = `${s.step}걸음 · ${P_STEPS[s.step - 1]}<span class="tries" aria-label="최근 ${MASTER.window}번 중 꽃 ${recent.filter((x) => x === 3).length}개">${dots}</span>`;
+}
+function renderLetterLevel() {
   const L = level(), ch = curChar();
   $('level').innerHTML = [0, 1, 2].map((i) => `<li class="${i < lv(ch) ? 'on' : i === L ? 'now' : ''}" style="background-image:url(${IMG}${LV_IMG[i]}.webp)"><b>${i + 1}</b></li>`).join('');
   $('lv-txt').textContent = complete(ch) ? '완성! 3단계 연습' : `${L + 1}단계 · ${LEVELS[L].name}`;
-  if (animate) { const el = $('level'); el.classList.remove('up'); void el.offsetWidth; el.classList.add('up'); }
 }
 function renderNext() {
-  const b = $('next-btn'), last = cur.idx === STAGES[cur.stage].chars.length - 1;
-  const ok = complete(curChar());
+  const b = $('next-btn');
+  const last = mode === 'prep' ? pcur.idx === P_BEDS[pcur.bed].items.length - 1 : cur.idx === STAGES[cur.stage].chars.length - 1;
+  const ok = mode === 'prep' ? pDone(pItem().id) : complete(curChar());
   b.classList.toggle('ready', ok);
   $('gate-img').src = `${IMG}${ok ? 'gate-open' : 'gate-locked'}.webp`;
-  $('next-txt').textContent = ok ? (last ? '꽃밭 마치기 →' : '다음 글자 →') : '꽃이 피면 열려요';
+  $('next-txt').textContent = ok ? (last ? '꽃밭 마치기 →' : mode === 'prep' ? '다음 모양 →' : '다음 글자 →') : '꽃이 피면 열려요';
 }
 function renderShelves() {
-  const list = shelves[curChar()] || [];
+  const prepNow = mode === 'prep';
+  const list = shelves[prepNow ? pKey(pItem()) : curChar()] || [];
   for (const [row, top] of [[$('row-top'), true], [$('row-bottom'), false]]) {
     row.replaceChildren();
-    const mine = list.filter((x) => (x.score >= TOP) === top);
-    if (!mine.length) row.innerHTML = `<span class="shelf-empty">${top ? `${TOP}점을 넘으면 꽃 화분이 돼요` : '연습한 글씨는 새싹으로 자라요'}</span>`;
+    const mine = list.filter((x) => isTop(x) === top);
+    const empty = prepNow ? (top ? '꽃 셋을 받으면 꽃 화분이 돼요' : '연습한 선은 새싹으로 자라요') : top ? `${TOP}점을 넘으면 꽃 화분이 돼요` : '연습한 글씨는 새싹으로 자라요';
+    if (!mine.length) row.innerHTML = `<span class="shelf-empty">${empty}</span>`;
     for (const x of mine.slice().reverse()) row.append(makeChip(x));
   }
 }
+const isTop = (x) => x.top ?? x.score >= TOP; // 손 풀기 글씨는 꽃 셋이면 top
 function makeChip(x) {
   const d = document.createElement('div');
-  d.className = 'chip ' + (x.score >= TOP ? 'pot' : 'sprout');
-  d.innerHTML = `<canvas></canvas><span class="sc">${x.score}</span>`;
+  d.className = 'chip ' + (isTop(x) ? 'pot' : 'sprout');
+  d.innerHTML = `<canvas></canvas><span class="sc">${x.tag ?? x.score}</span>`;
   requestAnimationFrame(() => drawStrokes(d.querySelector('canvas'), x.strokes, false));
   return d;
 }
@@ -290,6 +368,12 @@ const model = (() => {
   }
   return {
     set(ch) { strokes = (getTemplate(ch) || { strokes: [] }).strokes; $('model-char').textContent = ch; t0 = performance.now(); },
+    // 손 풀기 모양: 가로로 긴 활동지 좌표를 정사각 칠판 가운데에 줄여 넣는다
+    setShape(it) {
+      const k = 0.92 / SHEET_W, sq = (p) => ({ x: 0.04 + p.x * k, y: 0.5 + (p.y - 0.5) * k });
+      strokes = parsePath(it.d).map((st) => ({ points: resample(st.pts, 0.02).map(sq) }));
+      $('model-char').innerHTML = shapeSvg(it); t0 = performance.now();
+    },
     run(want) {
       cancelAnimationFrame(raf);
       running = want && on;
@@ -304,6 +388,7 @@ const model = (() => {
 // 쓰기 화면의 나머지 요소를 뺀 높이와 화면 너비 안에서 가장 크게. 태블릿·스마트폰 어느 방향이든 한 화면에 들어오게 한다
 function fitPad() {
   if ($('write').hidden) return;
+  if (mode === 'prep') return fitSheet();
   const maxW = Math.min(440, innerWidth - 24);
   for (let i = 0; i < 2; i++) { // 크기를 바꾸면 둘레 배치도 바뀌므로 한 번 더 맞춘다
     const now = +writer.getAttribute('size') || 300;
@@ -314,18 +399,38 @@ function fitPad() {
     writer.setAttribute('size', String(saved ? Math.min(saved, fit, maxW) : fit));
   }
 }
+// 손 풀기 활동지(가로:세로 = 118:58)도 같은 방식으로 한 화면에 꼭 맞춘다
+function fitSheet() {
+  const body = document.querySelector('.write-body');
+  if (matchMedia('(orientation: landscape) and (max-height: 520px)').matches) { // 폰 가로: 가운데 칸 너비와 남은 높이 안에서
+    const top = pad.el.getBoundingClientRect().top;
+    pad.size(Math.max(200, Math.floor(Math.min(760, body.clientWidth - 244, (innerHeight - top - 8) * SHEET_W))));
+    return;
+  }
+  const side = innerWidth <= 920 ? 0 : 446; // 넓은 화면은 왼쪽 칠판·오른쪽 병아리 칸을 뺀다
+  const maxW = Math.min(760, side ? body.clientWidth - side : document.documentElement.clientWidth - 20);
+  for (let i = 0; i < 2; i++) {
+    const h0 = (pad.el.clientWidth || 300) / SHEET_W;
+    const parts = [$('shelf-top'), $('shelf-bottom'), pad.el, $('submit-btn'), $('next-btn'), $('clear-btn')];
+    const bottom = Math.max(...parts.map((el) => el.getBoundingClientRect().bottom)) + scrollY;
+    pad.size(Math.max(240, Math.floor(Math.min(maxW, (h0 + innerHeight - bottom - 8) * SHEET_W))));
+  }
+}
 writer.addEventListener('hw-resize', (e) => store.set(SIZE_KEY, e.detail.size));
 addEventListener('resize', fitPad);
 
 // ---------- 두근두근: 펜을 떼면 1초마다 칸이 꿀렁, 마지막 두근 뒤 저절로 채점 ----------
 let beatTimers = [];
+const padEl = () => (mode === 'prep' ? pad.el : writer);
 function cancelBeat() {
   beatTimers.forEach(clearTimeout); beatTimers = [];
   writer.classList.remove('beat', 'last');
+  pad.el.classList.remove('beat', 'last');
 }
 function pulse(last) {
-  writer.classList.remove('beat', 'last'); void writer.offsetWidth;
-  writer.classList.add('beat'); if (last) writer.classList.add('last');
+  const el = padEl();
+  el.classList.remove('beat', 'last'); void el.offsetWidth;
+  el.classList.add('beat'); if (last) el.classList.add('last');
   const h = $('beat-heart');
   h.classList.remove('on', 'last'); void h.offsetWidth;
   h.classList.add('on'); if (last) h.classList.add('last');
@@ -334,12 +439,14 @@ function pulse(last) {
 }
 function startBeat() {
   cancelBeat();
-  if (!writer.strokes || !writer.strokes.length) return;
+  const ink = mode === 'prep' ? pad.strokes : writer.strokes;
+  if (!ink || !ink.length) return;
   for (let i = 0; i < BEATS; i++) beatTimers.push(setTimeout(() => pulse(i === BEATS - 1), BEAT_DELAY + i * 1000));
-  beatTimers.push(setTimeout(() => { cancelBeat(); writer.submit(); }, BEAT_DELAY + BEATS * 1000));
+  beatTimers.push(setTimeout(() => { cancelBeat(); submitNow(); }, BEAT_DELAY + BEATS * 1000));
 }
 writer.addEventListener('pointerdown', () => { audio(); cancelBeat(); });
 writer.addEventListener('hw-stroke', startBeat);
+const submitNow = () => (mode === 'prep' ? checkPrep() : writer.submit());
 
 // ---------- 채점 → 점수 → 위/아래 선반 → 단계 올림·글자 완성 ----------
 let queue = Promise.resolve();
@@ -372,10 +479,46 @@ async function judge({ result, feedback, attempt }, ch, L) {
   sendSample(ch, attempt, result);
   const entry = { strokes: attempt.strokes, score, level: L };
   (shelves[ch] ||= []).push(entry);
-  const stillHere = ch === curChar() && !$('write').hidden;
+  const stillHere = mode === 'hangul' && ch === curChar() && !$('write').hidden;
   const before = lv(ch);
   if (top && L + 1 > before) { done[ch] = L + 1; store.set(KEY, done); }
   if (!stillHere) { card.remove(); return; } // 그사이 다른 글자로 옮겼으면 기록만
+  const to = await flyToShelf(card, pad, entry, top);
+
+  // 4) 도착 반응
+  const c = { x: to.left + to.width / 2, y: to.top + to.height / 2 };
+  if (!top) {
+    sfx.plop(); puff(c); buddy('sway', 'think');
+    say(`<b>${score}점</b> · 새싹이 자랐어요. ${(feedback && feedback[0]) || '한 번 더 써 볼까요?'}`);
+    return;
+  }
+  bloomAt(c);
+  renderToday();
+
+  // 5) 단계 올림 또는 글자 완성
+  if (L === 2 && before < 3) {
+    await wait(150);
+    const st = STAGES[cur.stage];
+    await celebrateLetter({ mark: ch, name: ch, tile: st.chars.indexOf(ch), what: '3단계를', left: st.chars.filter((x) => !complete(x)).length, unit: '글자' });
+    await wait(250);
+    if (ch === curChar() && !$('write').hidden) return advance(); // 다 되면 다음 글자로 저절로
+  } else if (L < 2 && before === L) {
+    await wait(350);
+    await levelUp(L + 1);
+  } else {
+    say(`<b>${score}점!</b> 꽃이 피었어요 🌸`);
+  }
+  renderNext();
+}
+
+// 꽃 화분 도착: 반짝 + 색종이 + 병아리 폴짝 + 선반 빛
+function bloomAt(c) {
+  sfx.sparkle(); burst(c, 30); buddy('hop', 'celebrate');
+  const sh = $('shelf-top'); sh.classList.remove('glow'); void sh.offsetWidth; sh.classList.add('glow');
+}
+
+// 점수 카드가 위(꽃 화분) 또는 아래(새싹) 선반으로 날아가 꽂힌다. 도착한 자리를 돌려준다
+async function flyToShelf(card, pad, entry, top) {
   const row = top ? $('row-top') : $('row-bottom');
   row.querySelector('.shelf-empty')?.remove();
   const chip = makeChip(entry);
@@ -402,57 +545,46 @@ async function judge({ result, feedback, attempt }, ch, L) {
   card.remove();
   chip.classList.remove('slot');
   chip.classList.add(top ? 'bloom' : 'grow');
-
-  // 4) 도착 반응
-  const c = { x: to.left + to.width / 2, y: to.top + to.height / 2 };
-  if (!top) {
-    sfx.plop(); puff(c); buddy('sway', 'think');
-    say(`<b>${score}점</b> · 새싹이 자랐어요. ${(feedback && feedback[0]) || '한 번 더 써 볼까요?'}`);
-    return;
-  }
-  sfx.sparkle(); burst(c, 30); buddy('hop', 'celebrate');
-  const sh = $('shelf-top'); sh.classList.remove('glow'); void sh.offsetWidth; sh.classList.add('glow');
-  renderToday();
-
-  // 5) 단계 올림 또는 글자 완성
-  if (L === 2 && before < 3) {
-    await wait(150);
-    await celebrateLetter(ch);
-    await wait(250);
-    if (ch === curChar() && !$('write').hidden) return advance(); // 다 되면 다음 글자로 저절로
-  } else if (L < 2 && before === L) {
-    await wait(350);
-    await levelUp(L + 1);
-  } else {
-    say(`<b>${score}점!</b> 꽃이 피었어요 🌸`);
-  }
-  renderNext();
+  return to;
 }
 
 async function levelUp(next) {
+  await banner(LV_IMG[next], `${next + 1}단계로! <small>안내선이 더 옅어져요</small>`, async () => {
+    say(`좋아요! 이제 <b>${next + 1}단계</b> · ${LEVELS[next].name}`);
+    await fadeGuide(LEVELS[next]);
+  });
+}
+// 손 풀기 다음 걸음: 같은 배너, 활동지 도움이 한 겹 걷힌다
+async function stepUp(next) {
+  await banner(P_IMG[next - 1], `${next}걸음으로! <small>${P_STEPS[next - 1]}</small>`, async () => {
+    say(`좋아요! 이제 <b>${next}걸음</b> · ${P_STEPS[next - 1]}`);
+    pad.redraw();
+    await wait(400);
+  });
+}
+async function banner(img, html, during) {
   sfx.levelUp();
   const b = document.createElement('div');
   b.className = 'banner';
-  b.innerHTML = `<img src="${IMG}${LV_IMG[next]}.webp" alt=""><div>${next + 1}단계로! <small>안내선이 더 옅어져요</small></div>`;
+  b.innerHTML = `<img src="${IMG}${img}.webp" alt=""><div>${html}</div>`;
   $('fx').append(b);
   b.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.08)', opacity: 1, offset: 0.5 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }],
     { duration: reduced ? 1 : 450, easing: 'ease-out', fill: 'forwards' });
   renderLevel(true);
-  say(`좋아요! 이제 <b>${next + 1}단계</b> · ${LEVELS[next].name}`);
-  await fadeGuide(LEVELS[next]);
+  await during();
   await wait(500);
   await b.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%,-80%) scale(.9)' }], { duration: reduced ? 1 : 300, fill: 'forwards' }).finished;
   b.remove();
 }
 
 // 글자 완성: 메달이 뜨고 → 오늘 배울 글자 줄의 제자리로 날아가 꽂힌다
-async function celebrateLetter(ch) {
+async function celebrateLetter({ mark, name, tile: ti, what, left, unit }) {
   sfx.fanfare(); buzz([40, 80, 40, 80, 60]);
   const fx = $('fx');
   const rays = document.createElement('div'); rays.className = 'rays';
   const m = document.createElement('div');
   m.className = 'medal';
-  m.innerHTML = `<div class="m-char">${ch}</div><div class="m-rib">${ch} 꽃 피움!</div>`;
+  m.innerHTML = `<div class="m-char">${mark}</div><div class="m-rib">${name} 꽃 피움!</div>`;
   fx.append(rays, m);
   rays.animate([{ transform: 'scale(.2) rotate(0)', opacity: 0 }, { transform: 'scale(1) rotate(40deg)', opacity: 1, offset: 0.3 }, { transform: 'scale(1.1) rotate(120deg)', opacity: 0.9 }],
     { duration: reduced ? 1 : 1200, easing: 'linear', fill: 'forwards' });
@@ -460,23 +592,22 @@ async function celebrateLetter(ch) {
     { duration: reduced ? 1 : 650, easing: 'ease-out', fill: 'forwards' });
   const r = m.getBoundingClientRect();
   setTimeout(() => burst({ x: r.left + r.width / 2, y: r.top + r.height / 2 }, 56), 200);
-  say(`<b>${ch}</b> 꽃이 활짝! 3단계를 모두 해냈어요 🎉`);
+  say(`<b>${name}</b> 꽃이 활짝! ${what} 모두 해냈어요 🎉`);
   await wait(850);
 
   // 오늘 배울 글자 줄의 그 글자 칸으로
-  const tile = $('today').children[STAGES[cur.stage].chars.indexOf(ch)];
+  const tile = $('today').children[ti];
   const tr = tile.getBoundingClientRect(), mr = m.getBoundingClientRect();
   const dx = tr.left + tr.width / 2 - (mr.left + mr.width / 2), dy = tr.top + tr.height / 2 - (mr.top + mr.height / 2), s = tr.width / mr.width;
   rays.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
   await m.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${dx * 0.2}px, ${dy * 0.2 + 30}px) scale(.8)`, offset: 0.2 }, { transform: `translate(${dx}px, ${dy}px) scale(${s})` }],
     { duration: reduced ? 1 : 480, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }).finished;
   m.remove(); rays.remove();
-  renderToday(ch);
+  renderToday(mode === 'prep' ? pItem().id : mark);
   renderLevel(true);
   sfx.sparkle(); burst({ x: tr.left + tr.width / 2, y: tr.top + tr.height / 2 }, 18);
-  const st = STAGES[cur.stage];
-  const left = st.chars.filter((c) => !complete(c)).length;
-  say(left ? `<b>${ch}</b> 완성! 남은 글자 <b>${left}개</b>. 다음 글자로 가요 →` : `오늘 배울 글자를 <b>모두 완성</b>했어요!`);
+  const [ro, reul] = unit === '모양' ? ['으로', '을'] : ['로', '를'];
+  say(left ? `<b>${name}</b> 완성! 남은 ${unit} <b>${left}개</b>. 다음 ${unit}${ro} 가요 →` : `이 꽃밭의 ${unit}${reul} <b>모두 완성</b>했어요!`);
 }
 
 function countUp(el, to) {
@@ -531,55 +662,237 @@ function puff({ x, y }) {
   }
 }
 
+// ---------- 손 풀기 활동지: 흙길·점선·점 위에 씨앗에서 꽃까지 이어 그린다 ----------
+const seedImg = new Image(); seedImg.src = `${IMG}seed.webp`;
+const flowerImg = new Image(); flowerImg.src = `${IMG}lv-flower.webp`;
+// 활동지 한 장을 그린다(쓰는 칸과 점수 카드가 같이 쓴다). 좌표는 엔진과 같은 활동지 단위: x 0~SHEET_W, y 0~1
+function paintSheet(c, w, h, item, step, strokes) {
+  const X = (p) => (p.x / SHEET_W) * w, Y = (p) => p.y * h;
+  const path = (pts) => { c.beginPath(); c.moveTo(X(pts[0]), Y(pts[0])); for (const p of pts.slice(1)) c.lineTo(X(p), Y(p)); };
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const target = parsePath(item.d), tol = stepTol(step);
+  for (const s of target) {
+    if (step === 1) { // 흙길: 허용 폭만큼 넓은 길
+      path(s.pts); c.strokeStyle = '#c39a68'; c.lineWidth = tol * 2 * h + 6; c.stroke();
+      path(s.pts); c.strokeStyle = '#fffaf0'; c.lineWidth = tol * 2 * h; c.stroke();
+    } else if (step === 2) {
+      const g = Math.max(6, h * 0.035);
+      path(s.pts); c.setLineDash([g, g * 0.9]); c.strokeStyle = '#b48858'; c.lineWidth = Math.max(3, h * 0.014); c.stroke(); c.setLineDash([]);
+    } else if (step === 3) {
+      c.fillStyle = '#8c6a48';
+      for (const p of keyPoints(s)) { c.beginPath(); c.arc(X(p), Y(p), Math.max(4, h * 0.02), 0, 7); c.fill(); }
+    }
+  }
+  if (step < 4) { // 시작은 씨앗, 끝은 꽃(닫힌 모양은 씨앗만). 방향은 정답이 아니어서 어느 쪽에서 그어도 된다
+    const r = Math.max(12, h * 0.075);
+    const put = (img, p, z) => { if (img.complete && img.naturalWidth) { const k = (2 * r * z) / img.naturalHeight; c.drawImage(img, X(p) - (img.naturalWidth * k) / 2, Y(p) - r * z, img.naturalWidth * k, 2 * r * z); } };
+    for (const s of target) { put(seedImg, s.pts[0], 0.8); if (!s.closed) put(flowerImg, s.pts[s.pts.length - 1], 1.15); }
+  }
+  c.strokeStyle = '#5b4331'; c.lineWidth = Math.max(4, h * 0.024);
+  for (const st of strokes) {
+    if (!st.length) continue;
+    c.beginPath(); c.moveTo(X(st[0]), Y(st[0]));
+    for (const p of st.slice(1)) c.lineTo(X(p), Y(p));
+    if (st.length === 1) c.lineTo(X(st[0]) + 0.5, Y(st[0]));
+    c.stroke();
+  }
+}
+const pad = (() => {
+  const el = $('prep-pad'), cv = $('prep-canvas'), c = cv.getContext('2d');
+  let item = null, strokes = [], cur = null, pid = null, t0 = 0;
+  const draw = () => { if (item) paintSheet(c, cv.width, cv.height, item, pst(item.id).step, strokes); };
+  seedImg.onload = flowerImg.onload = draw;
+  const toPt = (e) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * SHEET_W, y: (e.clientY - r.top) / r.height, t: Math.max(0, Math.round(e.timeStamp - t0)) }; };
+  cv.addEventListener('pointerdown', (e) => {
+    if (pid !== null) return;
+    e.preventDefault(); audio(); cancelBeat();
+    pid = e.pointerId; try { cv.setPointerCapture(pid); } catch { /* 지원 안 하는 브라우저 */ }
+    if (!strokes.length) t0 = e.timeStamp;
+    cur = [toPt(e)]; strokes.push(cur); draw();
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!cur || e.pointerId !== pid) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const ev of evs.length ? evs : [e]) cur.push(toPt(ev));
+    draw();
+  });
+  const end = (e) => { if (e.pointerId !== pid) return; pid = null; cur = null; startBeat(); };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  return {
+    el,
+    get strokes() { return strokes; },
+    set(it) { item = it; strokes = []; draw(); },
+    clear() { strokes = []; cur = null; draw(); },
+    redraw: draw,
+    size(w) {
+      const h = Math.round(w / SHEET_W), dpr = window.devicePixelRatio || 1;
+      el.style.width = `${w}px`; el.style.height = `${h}px`;
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      draw();
+    },
+  };
+})();
+
+// 펜을 떼고 두근두근이 끝나면(또는 물뿌리개를 누르면) 엔진 observe()로 별을 매긴다
+function checkPrep() {
+  const it = pItem(), step = pst(it.id).step;
+  const strokes = pad.strokes.filter((st) => st.length > 1).map((st) => st.slice());
+  if (!strokes.length) return;
+  const o = observe(it, strokes, { tol: stepTol(step), step, align: step === 4 });
+  queue = queue.then(() => judgePrep(it, step, o, strokes)).catch((err) => console.error(err));
+}
+// 걸음 판정: 최근 5번 중 4번 꽃이면 올리고, 별 1개가 3번 이어지면 한 걸음 내린다
+function decide(hist) {
+  if (hist.slice(-MASTER.window).filter((x) => x === 3).length >= MASTER.need) return 'up';
+  if (hist.length >= MASTER.failRun && hist.slice(-MASTER.failRun).every((x) => x === 1)) return 'down';
+  return 'stay';
+}
+
+async function judgePrep(it, step, o, strokes) {
+  const top = o.stars === 3, rect = pad.el.getBoundingClientRect();
+  // 1) 그린 활동지가 카드로 떠오르며 꽃 도장(점수 숫자 대신 꽃 셋)
+  const card = document.createElement('div');
+  card.className = 'judge sheet' + (top ? '' : ' low');
+  Object.assign(card.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+  card.innerHTML = '<canvas></canvas>';
+  $('fx').append(card);
+  const cc = card.querySelector('canvas'), dpr = window.devicePixelRatio || 1;
+  cc.width = Math.round(rect.width * dpr); cc.height = Math.round(rect.height * dpr);
+  paintSheet(cc.getContext('2d'), cc.width, cc.height, it, step, strokes);
+  pad.clear();
+  card.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04) translateY(-6px)' }], { duration: 220, fill: 'forwards', easing: 'ease-out' });
+  card.insertAdjacentHTML('beforeend', `<div class="veil"></div><div class="stamp"><div class="stars big">${stars(o.stars)}</div></div>`);
+  await wait(420);
+  if (top) { sfx.chime(); buzz([30, 60, 30]); } else if (o.stars >= 2) sfx.ok(); else sfx.plop();
+  await wait(top ? 450 : 600);
+
+  // 2) 기록: 이 기기에 걸음 진행, 허락했으면 서버로
+  sendPrep(it, step, o, strokes);
+  const s = { ...pst(it.id) }, wasDone = s.cleared >= 4;
+  let move = 'stay';
+  if (s.step === step) {
+    s.hist = [...s.hist, o.stars].slice(-10);
+    move = decide(s.hist);
+    if (move === 'down' && step === 1) move = 'stay';
+    if (move === 'up') { s.cleared = Math.max(s.cleared, step); s.step = Math.min(4, step + 1); s.hist = []; }
+    if (move === 'down') { s.step = step - 1; s.hist = []; }
+    prep[it.id] = s; store.set(PREP_KEY, prep);
+  }
+  const W = SHEET_W, entry = { // 선반 칩은 정사각 캔버스라 활동지를 가운데에 줄여 담는다
+    strokes: strokes.map((st) => st.map((p) => ({ x: p.x / W, y: 0.5 + (p.y - 0.5) / W }))), top, tag: `🌸${o.stars}` };
+  (shelves[pKey(it)] ||= []).push(entry);
+  const stillHere = mode === 'prep' && pItem() === it && !$('write').hidden;
+  if (!stillHere) { card.remove(); return; }
+
+  // 3) 꽃 화분(꽃 셋) 또는 새싹 선반으로
+  const to = await flyToShelf(card, rect, entry, top);
+  const c = { x: to.left + to.width / 2, y: to.top + to.height / 2 };
+  if (top) bloomAt(c); else { sfx.plop(); puff(c); buddy('sway', 'think'); }
+  renderToday();
+
+  // 4) 걸음 올림·모양 완성·한 걸음 뒤로
+  if (move === 'up' && step === 4 && !wasDone) {
+    await wait(150);
+    const bd = P_BEDS[pcur.bed];
+    await celebrateLetter({ mark: shapeSvg(it), name: it.name, tile: pcur.idx, what: '4걸음을', left: bd.items.filter((x) => !pDone(x.id)).length, unit: '모양' });
+    await wait(250);
+    if (mode === 'prep' && pItem() === it && !$('write').hidden) return advance();
+  } else if (move === 'up' && step < 4) {
+    await wait(350);
+    await stepUp(step + 1);
+  } else if (move === 'down') {
+    pad.redraw(); renderLevel(true);
+    say(`괜찮아요! <b>${P_STEPS[s.step - 1]}</b>에서 한 번 더 연습해요`);
+  } else {
+    renderLevel(false);
+    const got = s.hist.slice(-MASTER.window).filter((x) => x === 3).length;
+    if (!top) say(sayFor(it, o));
+    else if (s.cleared >= 4 && s.step === 4) say('꽃이 피었어요 🌸');
+    else say(`꽃 <b>${got}개</b>! ${MASTER.need}개를 모으면 다음 걸음이에요`);
+  }
+  renderNext();
+}
+
 // ---------- 버튼 ----------
 $('model-btn').onclick = () => model.toggle();
-$('clear-btn').onclick = () => { cancelBeat(); writer.clear(); };
-$('submit-btn').onclick = () => { audio(); cancelBeat(); writer.submit(); };
+$('clear-btn').onclick = () => { cancelBeat(); if (mode === 'prep') pad.clear(); else writer.clear(); };
+$('submit-btn').onclick = () => { audio(); cancelBeat(); submitNow(); };
 $('next-btn').onclick = () => {
   const b = $('next-btn');
-  if (!complete(curChar())) { // 3단계를 다 해야 다음 글자로
+  const ok = mode === 'prep' ? pDone(pItem().id) : complete(curChar());
+  if (!ok) { // 다 마쳐야 다음으로
     b.classList.remove('wiggle'); void b.offsetWidth; b.classList.add('wiggle');
-    say(`<b>${level() + 1}단계</b>에서 ${TOP}점을 넘어 꽃을 피우면 문이 열려요!`);
+    say(mode === 'prep' ? `걸음마다 꽃 <b>${MASTER.need}개</b>를 모아 4걸음을 마치면 문이 열려요!` : `<b>${level() + 1}단계</b>에서 ${TOP}점을 넘어 꽃을 피우면 문이 열려요!`);
     return;
   }
   advance();
 };
+// 손 풀기는 걸음 표지를 눌러 언제든 앞뒤 걸음으로 옮길 수 있다(학생에 따라 건너뛰어도 됨)
+$('level').addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-step]'); if (!li || mode !== 'prep') return;
+  const it = pItem(), n = +li.dataset.step, s = pst(it.id);
+  if (n === s.step) return;
+  cancelBeat();
+  prep[it.id] = { ...s, step: n, hist: [] }; store.set(PREP_KEY, prep);
+  pad.clear(); renderLevel(true);
+  say(`<b>${n}걸음</b> · ${P_STEPS[n - 1]}`);
+});
 
 // 다음 글자로: 아직 완성 안 한 다음 글자로 화면이 옆으로 스르르 넘어간다. 다 완성했으면 단계 완료 화면
 async function advance() {
+  if (mode === 'prep') return advancePrep();
   const st = STAGES[cur.stage], n = st.chars.length;
   let next = -1;
   for (let k = 1; k <= n; k++) { const i = (cur.idx + k) % n; if (!complete(st.chars[i])) { next = i; break; } }
   if (next < 0 && cur.idx < n - 1) next = cur.idx + 1; // 모두 완성했어도 뒤 글자를 다시 보러 가는 경우
   if (next >= 0) {
-    cancelBeat();
-    const parts = ['.write-body', '#shelf-top', '#shelf-bottom'].map((q) => document.querySelector(q));
-    const dur = reduced ? 1 : 260;
-    await Promise.all(parts.map((el) => el.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(-60px)', opacity: 0 }],
-      { duration: dur, easing: 'ease-in', fill: 'forwards' }).finished));
-    openWrite(cur.stage, next);
-    say(`이번엔 <b>${st.chars[next]}</b>! 따라 써 봐요`);
-    parts.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
-    parts.forEach((el) => el.animate([{ transform: 'translateX(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }],
-      { duration: reduced ? 1 : 320, easing: 'cubic-bezier(.2,.8,.3,1)' }));
+    await slideTo(() => { openWrite(cur.stage, next); say(`이번엔 <b>${st.chars[next]}</b>! 따라 써 봐요`); });
     return;
   }
-  if (stageDone(cur.stage)) {
-    cancelBeat();
-    $('clear-title').textContent = `${cur.stage + 1}번 꽃밭이 활짝 피었어요!`;
-    $('clear-letters').innerHTML = st.chars.map((c, i) => stake(c, 'done', 'li', `style="animation-delay:${i * 0.08}s"`)).join('');
-    $('clear-sub').textContent = cur.stage < STAGES.length - 1 ? `오늘 배운 글자를 모두 피웠어요. ${cur.stage + 2}번 꽃밭이 열렸어요.` : '정원의 모든 꽃을 피웠어요!';
-    show('clear');
-    sfx.fanfare();
-    const r = document.querySelector('.clear-card').getBoundingClientRect();
-    setTimeout(() => burst({ x: r.left + r.width / 2, y: r.top + 110 }, 60), 120);
-  } else {
-    renderMap();
-  }
+  if (stageDone(cur.stage)) showClear(`${cur.stage + 1}번 꽃밭이 활짝 피었어요!`, st.chars.map((c, i) => stake(c, 'done', 'li', `style="animation-delay:${i * 0.08}s"`)).join(''),
+    cur.stage < STAGES.length - 1 ? `오늘 배운 글자를 모두 피웠어요. ${cur.stage + 2}번 꽃밭이 열렸어요.` : '정원의 모든 꽃을 피웠어요!');
+  else renderMap();
 }
-$('today').addEventListener('click', (e) => { // 오늘 배울 글자 줄에서 이미 다다른 글자로 바로 가기
+async function advancePrep() {
+  const bd = P_BEDS[pcur.bed], n = bd.items.length;
+  let next = -1;
+  for (let k = 1; k <= n; k++) { const i = (pcur.idx + k) % n; if (!pDone(bd.items[i].id)) { next = i; break; } }
+  if (next < 0 && pcur.idx < n - 1) next = pcur.idx + 1;
+  if (next >= 0) {
+    await slideTo(() => { openPrep(pcur.bed, next); say(`이번엔 <b>${bd.items[next].name}</b>! 씨앗에서 꽃까지 그려요`); });
+    return;
+  }
+  if (bd.items.every((it) => pDone(it.id))) showClear(`손 풀기 꽃밭이 활짝 피었어요!`, bd.items.map((it, i) => pStake(it, 'done', 'li', `style="animation-delay:${i * 0.08}s"`)).join(''),
+    `${bd.name} 모양을 모두 피웠어요.`);
+  else renderMap();
+}
+function showClear(title, letters, sub) {
+  cancelBeat();
+  $('clear-title').textContent = title;
+  $('clear-letters').innerHTML = letters;
+  $('clear-sub').textContent = sub;
+  show('clear');
+  sfx.fanfare();
+  const r = document.querySelector('.clear-card').getBoundingClientRect();
+  setTimeout(() => burst({ x: r.left + r.width / 2, y: r.top + 110 }, 60), 120);
+}
+// 화면이 옆으로 스르르 넘어가며 다음 글자·모양을 연다
+async function slideTo(open) {
+  cancelBeat();
+  const parts = ['.write-body', '#shelf-top', '#shelf-bottom'].map((q) => document.querySelector(q));
+  const dur = reduced ? 1 : 260;
+  await Promise.all(parts.map((el) => el.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(-60px)', opacity: 0 }],
+    { duration: dur, easing: 'ease-in', fill: 'forwards' }).finished));
+  open();
+  parts.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+  parts.forEach((el) => el.animate([{ transform: 'translateX(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+    { duration: reduced ? 1 : 320, easing: 'cubic-bezier(.2,.8,.3,1)' }));
+}
+$('today').addEventListener('click', (e) => { // 오늘 배울 글자 줄에서 이미 다다른 글자(손 풀기는 아무 모양)로 바로 가기
   const li = e.target.closest('li'); if (!li || li.classList.contains('locked')) return;
-  openWrite(cur.stage, [...$('today').children].indexOf(li));
+  const i = [...$('today').children].indexOf(li);
+  if (mode === 'prep') openPrep(pcur.bed, i); else openWrite(cur.stage, i);
 });
 $('home-btn').onclick = renderMap;
 $('clear-home').onclick = renderMap;
@@ -595,6 +908,16 @@ function sendSample(ch, attempt, result) {
     p_engine_version: engineVersion || 'stable', p_motor: false,
   };
   outbox.push(item); saveOutbox(); flushOutbox();
+}
+// 손 풀기 선: 엔진 데모와 같은 약속(글자 칸 P05~P25, 걸음 prep_step, 관찰 코드, prep 버전)
+function sendPrep(it, step, o, strokes) {
+  if (!share || !share.on) return;
+  outbox.push({
+    p_ch: pKey(it), p_device: 'finger', p_prep_step: step,
+    p_strokes: strokes.slice(-30).map((s) => s.map((p) => [round3(p.x), round3(p.y), Math.round(p.t ?? 0)])),
+    p_engine_score: o.score, p_engine_issues: obsCodes(o), p_engine_version: PREP_VERSION, p_motor: false,
+  });
+  saveOutbox(); flushOutbox();
 }
 const saveOutbox = () => { outbox = outbox.slice(-200); store.set(OUTBOX_KEY, outbox); };
 async function rpc(fn, body) {
