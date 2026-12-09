@@ -51,6 +51,7 @@ const BIG = [
 ];
 const CHECK_STEP = 2; // 실력 보기·과제의 글자 이전 단계 걸음(점선 따라)
 const PLACE_KEY = 'dugeun-hangeul-place-v1'; // { level: 처음 막힌 큰 단계 0~4(4는 모두 통과), at }
+const DAY_KEY = 'dugeun-hangeul-days-v1'; // { 'YYYY-MM-DD': { n 쓴 횟수, sum 점수 합, top 90점 넘은 횟수, flowers 그날 끝의 핀 꽃 수, items: { 글자·모양 이름: 그날 최고 점수 } } }
 const TASK_KEY = 'dugeun-hangeul-tasks-v1'; // { 'L0': true, 'P2': true } 꽃밭 과제를 마쳤는지
 const TOP = 90; // 이 점수 이상이면 성공: 위 선반(반짝 글씨)으로, 다음 단계로
 const BEATS = 2; // 펜을 뗀 뒤 두근 횟수(1초에 한 번). 마지막 두근 뒤 1초에 채점
@@ -73,6 +74,17 @@ let cur = { stage: 0, idx: 0 };
 let prep = store.get(PREP_KEY, {});
 let place = store.get(PLACE_KEY, null);
 let tasks = store.get(TASK_KEY, {});
+let days = store.get(DAY_KEY, {});
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// 한 번 쓸 때마다 오늘 기록에 더한다(점수가 있는 모든 쓰기: 글자·모양·실력 보기·과제)
+function logDay(name, score) {
+  if (!name || !Number.isFinite(score)) return;
+  const k = dayKey(), d = days[k] || { n: 0, sum: 0, top: 0, flowers: 0, items: {} };
+  d.n += 1; d.sum += score; if (score >= 90) d.top += 1;
+  d.items[name] = Math.max(d.items[name] || 0, score);
+  d.flowers = flowerCount();
+  days[k] = d; store.set(DAY_KEY, days);
+}
 let check = null; // 실력 보기·꽃밭 과제 중이면 { kind: 'place'|'task', items: [{ ch } | { it }], i, res: [통과 여부], ... }
 let mode = 'hangul'; // 쓰기 화면이 지금 글자(hangul)인지 글자 이전 단계(prep)인지
 let pcur = { bed: 0, idx: 0 };
@@ -87,12 +99,14 @@ const curChar = () => STAGES[cur.stage].chars[cur.idx];
 const level = () => Math.min(lv(curChar()), 2); // 지금 쓰는 단계(0~2). 완성한 글자는 3단계로 계속 연습
 const pst = (id) => prep[id] || { step: 1, cleared: 0, hist: [] };
 const pDone = (id) => pst(id).cleared >= 4;
+const flowerCount = () => Object.values(done).filter((n) => n >= 3).length + P_ITEMS.filter((it) => pDone(it.id)).length;
 const pItem = () => P_BEDS[pcur.bed].items[pcur.idx];
 const pKey = (it) => `P${it.id}`; // 서버 글자 칸(엔진과 같은 약속)
 const shapeSvg = (it) => `<svg viewBox="-4 -4 118 58" aria-hidden="true"><path d="${it.d}" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const IMG = 'public/img/garden/';
 const LV_IMG = ['lv-seed', 'lv-sprout', 'lv-flower']; // 3단계 표지: 씨앗 → 새싹 → 꽃
-const seeds = (n, max = 3) => `<span class="seeds">${Array.from({ length: max }, (_, i) => i).map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+// 진행 표시: 언제나 별 3개(만점 3개). 4걸음인 모양은 마친 걸음을 별 3개 기준으로 환산한다(1→1, 2·3→2, 4→3)
+const seeds = (n, max = 3) => { const k = max === 3 ? n : Math.round((n * 3) / max); return `<span class="seeds" role="img" aria-label="별 3개 중 ${k}개">${[0, 1, 2].map((i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</span>`; };
 const stars = (n) => [0, 1, 2].map((i) => `<img src="${IMG}lv-flower.webp" alt="" class="${i < n ? 'on' : ''}">`).join('');
 // 정원 팻말: 글자 + 씨앗 3개(마친 단계)
 // 다 마친 글자·모양은 씨앗 대신 별 3개로 '완성'을 분명히 보여 준다
@@ -251,9 +265,8 @@ function renderZones() {
 function renderZone(z, now) {
   const [d, t] = zoneProg(z), nx = zoneNext(z), open = zoneOpen(z);
   $('zone-title').textContent = BIG[z].name;
-  // 팻말 아래 씨앗이 무슨 뜻인지 그림으로 알려 준다
-  const sn = z === 0 ? 4 : 3;
-  $('zone-legend').innerHTML = `팻말 아래 ${seeds(1, sn)} 씨앗은 마친 ${z === 0 ? '걸음' : '단계'}이에요. ${sn}개를 다 모으면 ${done3} 완성!`;
+  // 칸 아래 별이 무슨 뜻인지 그림으로 알려 준다
+  $('zone-legend').innerHTML = `칸 아래 ${seeds(1)} 별이 하나씩 채워져요. ${done3} 별 3개면 완성!`;
   $('zone-sub').textContent = ZONES[z].sub;
   $('zone-bar').style.width = `${(d / t) * 100}%`;
   $('zone-count').textContent = `${t}개 중 ${d}개 꽃 핌`;
@@ -284,6 +297,59 @@ function renderZone(z, now) {
     if (!ok) li.insertAdjacentHTML('beforeend', `<div class="bed-lock"><div><img src="${IMG}gate-locked.webp" alt="">${bd.s}번 꽃밭을 모두 피우면 열려요</div></div>`);
     ol.append(li);
   });
+}
+
+// ---------- 나의 기록 ----------
+function renderReport() {
+  const today = new Date(), keys = Object.keys(days).sort();
+  $('rp-date').textContent = `${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일에 본 기록`;
+  const tries = keys.reduce((t, k) => t + days[k].n, 0), sum = keys.reduce((t, k) => t + days[k].sum, 0);
+  const avg = tries ? Math.round(sum / tries) : 0, flowers = flowerCount();
+  $('rp-tiles').innerHTML = [['핀 꽃', `${flowers}송이`], ['연습한 날', `${keys.length}일`], ['쓴 글씨', `${tries}번`], ['평균 점수', tries ? `${avg}점` : '–']]
+    .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
+  // 지금 어디까지: 큰 단계 4곳
+  const now = zoneNow();
+  $('rp-zones').innerHTML = ZONES.map((zn, z) => {
+    const [d, t] = zoneProg(z), open = zoneOpen(z), nx = zoneNext(z);
+    const state = d === t ? '<em class="ok">다 피었어요</em>' : z === now ? `<em class="now">지금 여기 · 다음: ${nx ? (nx.it ? nx.it.name : nx.ch) : ''}</em>` : open ? '' : '<em>잠김</em>';
+    return `<li class="${z === now ? 'now' : ''}${open ? '' : ' locked'}"><img src="${IMG}${zn.img}.webp" alt=""><div><b>${BIG[z].name}</b>${state}<span class="rp-bar"><i style="width:${(d / t) * 100}%"></i></span></div><span class="rp-num">${d} / ${t}</span></li>`;
+  }).join('');
+  // 날마다: 최근 14일, 막대 = 쓴 횟수, 선 = 그날 평균 점수
+  const last = Array.from({ length: 14 }, (_, i) => { const d = new Date(today); d.setDate(d.getDate() - 13 + i); return d; });
+  const rows = last.map((d) => { const r = days[dayKey(d)]; return { d, n: r ? r.n : 0, avg: r && r.n ? Math.round(r.sum / r.n) : null }; });
+  const W = 700, H = 220, L = 34, R = 34, T = 16, B = 30, cw = (W - L - R) / 14, maxN = Math.max(5, ...rows.map((r) => r.n));
+  const y = (s) => T + (H - T - B) * (1 - s / 100), yb = (n) => H - B - (H - T - B) * 0.5 * (n / maxN); // 막대는 아래 절반에만, 점수 선과 겹치지 않게
+  const pts = rows.map((r, i) => r.avg === null ? null : [L + cw * i + cw / 2, y(r.avg)]).filter(Boolean);
+  $('rp-chart').innerHTML = !tries ? '<p class="rp-empty">아직 기록이 없어요. 글씨를 쓰면 날마다 여기에 쌓여요.</p>' : `
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 14일 쓴 횟수와 평균 점수">
+      ${[0, 50, 100].map((s) => `<line x1="${L}" x2="${W - R}" y1="${y(s)}" y2="${y(s)}" class="g"/><text x="${L - 6}" y="${y(s) + 4}" text-anchor="end">${s}</text>`).join('')}
+      <text x="${W - R + 6}" y="${yb(maxN) + 4}">${maxN}번</text>
+      ${rows.map((r, i) => `${r.n ? `<rect x="${L + cw * i + cw * 0.2}" y="${yb(r.n)}" width="${cw * 0.6}" height="${H - B - yb(r.n)}" rx="4" class="bar"/>` : ''}<text x="${L + cw * i + cw / 2}" y="${H - 10}" text-anchor="middle" class="${i === 13 ? 'td' : ''}">${r.d.getMonth() + 1}/${r.d.getDate()}</text>`).join('')}
+      ${pts.length > 1 ? `<polyline points="${pts.map((p) => p.join(',')).join(' ')}" class="ln"/>` : ''}
+      ${pts.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="5" class="dot"/>`).join('')}
+    </svg>
+    <p class="rp-legend"><span class="k-bar"></span>쓴 횟수 <span class="k-ln"></span>평균 점수</p>`;
+  // 무엇을 어떻게: 최근 연습한 것, 잘 쓰는 것, 더 연습할 것
+  const best = {}; keys.forEach((k) => Object.entries(days[k].items).forEach(([nm, s]) => { best[nm] = Math.max(best[nm] || 0, s); }));
+  const lastKey = keys[keys.length - 1], recent = lastKey ? Object.entries(days[lastKey].items) : [];
+  const ranked = Object.entries(best).sort((a, b) => b[1] - a[1]);
+  const chip = ([nm, s]) => `<span class="rp-chip">${nm}<b>${s}</b></span>`;
+  $('rp-what').innerHTML = !tries ? '' : `
+    <div><h4>최근에 연습한 것 <small>${lastKey.slice(5).replace('-', '/')}</small></h4>${recent.map(chip).join('')}</div>
+    <div><h4>잘 쓰는 것 <small>85점 넘음</small></h4>${ranked.filter(([, s]) => s >= 85).slice(0, 5).map(chip).join('') || '<span class="rp-none">조금만 더 하면 생겨요!</span>'}</div>
+    <div><h4>더 연습하면 좋은 것</h4>${ranked.filter(([, s]) => s < 85).slice(-5).reverse().map(chip).join('') || '<span class="rp-none">모두 85점을 넘었어요!</span>'}</div>`;
+  $('rp-say').innerHTML = reportSay(keys, avg, flowers, now);
+}
+// 한 줄 평가: 최근 3일과 그 전 3일 평균을 견주고, 연습한 날·핀 꽃으로 한마디
+function reportSay(keys, avg, flowers, now) {
+  if (!keys.length) return '오늘 첫 글씨를 써서 정원을 시작해 봐요! 🌱';
+  const mean = (ks) => { const n = ks.reduce((t, k) => t + days[k].n, 0); return n ? ks.reduce((t, k) => t + days[k].sum, 0) / n : null; };
+  const a = mean(keys.slice(-3)), b = mean(keys.slice(-6, -3)), where = BIG[now].name;
+  if (b !== null && a - b >= 5) return `🌷 점수가 쑥쑥 오르고 있어요! 요즘 평균이 전보다 <b>${Math.round(a - b)}점</b> 올랐어요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
+  if (b !== null && b - a >= 5) return `🌱 요즘 조금 어려운 글자를 만나고 있어요. 천천히 따라 쓰면 다시 꽃이 펴요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
+  if (avg >= 85) return `⭐ 글씨가 아주 또박또박해요! 평균 <b>${avg}점</b>, 꽃이 <b>${flowers}송이</b> 피었어요.`;
+  if (keys.length >= 5) return `🌼 <b>${keys.length}일</b> 동안 꾸준히 연습했어요. 꾸준함이 최고의 힘이에요!`;
+  return `🌱 좋은 출발이에요! 꽃이 <b>${flowers}송이</b> 피었고, 지금은 <b>${where}</b> 꽃밭에 있어요.`;
 }
 
 // ---------- 쓰기 화면 ----------
@@ -626,6 +692,7 @@ writer.addEventListener('hw-submit', (e) => {
 
 async function judge({ result, feedback, attempt }, ch, L) {
   const score = Math.round(result.score), top = score >= TOP, n = starsFor(score);
+  logDay(ch, score);
   const pad = writer.shadowRoot.querySelector('canvas.pad').getBoundingClientRect();
   const fx = $('fx');
 
@@ -953,6 +1020,7 @@ async function judgePrep(it, step, o, strokes) {
   pad.clear();
   card.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04) translateY(-6px)' }], { duration: 220, fill: 'forwards', easing: 'ease-out' });
   // 걸음 판정을 먼저 계산해 도장에 함께 보여 준다(점수·한마디·다음 걸음까지 모은 꽃)
+  logDay(it.name, o.score);
   const s = { ...pst(it.id) }, wasDone = s.cleared >= 4;
   let move = 'stay', got = 0;
   if (s.step === step) {
@@ -1042,6 +1110,7 @@ function endCheck() {
 }
 // 점수 도장을 보여 주고, 카드가 위쪽 팻말 자리로 쏙 들어간다. 통과하면 꽃 팻말
 async function judgeCheck(r) {
+  logDay(r.it ? r.it.name : check && check.items[check.i] && check.items[check.i].ch, r.score);
   const prepNow = !!r.it;
   const rect = (prepNow ? pad.el : writer.shadowRoot.querySelector('canvas.pad')).getBoundingClientRect();
   const card = document.createElement('div');
@@ -1351,6 +1420,9 @@ $('landing-start-2').onclick = enterGarden;
 // 처음이면 '시작하기', 실력을 본 적 있으면 '이어서 하기'
 function showLanding() { $('landing-start-txt').textContent = place ? '이어서 하기' : '시작하기'; show('landing'); }
 $('intro-btn').onclick = () => { cancelBeat(); showLanding(); };
+$('report-btn').onclick = () => { cancelBeat(); renderReport(); show('report'); };
+$('report-back').onclick = renderMap;
+$('report-print').onclick = () => window.print();
 $('teacher-btn').onclick = () => {
   const p = $('teacher-panel'), open = p.hidden;
   p.hidden = !open;

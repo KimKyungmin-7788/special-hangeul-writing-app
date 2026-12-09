@@ -137,6 +137,7 @@
   </header>
   <!-- 학생 화면은 단순하게: 선생님용 도구는 단추 하나 뒤에 모은다 -->
   <div class="map-tools">
+    <button class="report-btn" id="report-btn">📊 나의 기록</button>
     <button class="teacher-btn" id="teacher-btn" aria-expanded="false" aria-controls="teacher-panel">선생님 메뉴 ▾</button>
   </div>
   <div class="teacher-panel" id="teacher-panel" hidden>
@@ -256,6 +257,30 @@
       <button class="intro-prev" id="intro-prev" aria-label="앞 장">‹</button>
       <button class="l-start" id="intro-next"><span id="intro-next-txt">다음</span></button>
     </div>
+  </div>
+</section>
+
+<!-- 나의 기록: 어디까지 왔는지, 날마다 얼마나 자랐는지(이 기기 기록만), PDF로 저장 -->
+<section id="report" class="screen report" hidden aria-labelledby="report-title">
+  <div class="rp-tools">
+    <button class="share-chip home-chip" id="report-back"><img src="public/img/garden/home.webp" alt="" width="24" height="24">정원 지도로</button>
+    <button class="rp-print" id="report-print">PDF로 저장 · 인쇄</button>
+  </div>
+  <div class="rp-page">
+    <header class="rp-head">
+      <img src="public/img/garden/mascot-cheer.webp" alt="" width="64" height="64">
+      <div><h2 id="report-title">나의 글씨 정원 기록</h2><p id="rp-date"></p></div>
+      <p class="rp-who">이름 <i></i></p>
+    </header>
+    <p class="rp-say" id="rp-say"></p>
+    <div class="rp-tiles" id="rp-tiles"></div>
+    <h3>지금 어디까지 왔나요</h3>
+    <ol class="rp-zones" id="rp-zones"></ol>
+    <h3>날마다 얼마나 자랐나요 <small>최근 14일</small></h3>
+    <div class="rp-chart" id="rp-chart"></div>
+    <h3>무엇을 어떻게 하고 있나요</h3>
+    <div class="rp-what" id="rp-what"></div>
+    <p class="rp-note">이 기록은 이 기기에만 저장돼요. 다른 기기나 브라우저 기록을 지우면 보이지 않아요.</p>
   </div>
 </section>
 
