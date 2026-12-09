@@ -73,6 +73,23 @@ h1 em { font-style: normal; color: var(--petal-d); }
 .stake .seeds { position: absolute; left: 0; right: 0; top: 55%; display: flex; justify-content: center; gap: 3px; }
 .stake .seeds i { width: 11px; height: 12px; background: url('public/img/garden/seed.webp') center / contain no-repeat; opacity: .22; filter: grayscale(1); }
 .stake .seeds i.on { opacity: 1; filter: none; }
+/* 완성 표시: 금빛 별 3개 */
+.done3 { display: inline-flex; gap: 2px; }
+.done3 i { width: 15px; height: 15px; background: linear-gradient(180deg, #ffd65a, #f0a81e);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); filter: drop-shadow(0 1px 0 rgba(125, 85, 50, .5)); }
+.stake .done3 { position: absolute; left: 50%; top: 51%; transform: translateX(-50%); padding: 2px 5px; border-radius: 999px; background: rgba(255, 250, 236, .95); box-shadow: 0 1px 0 rgba(125, 85, 50, .35); }
+.stake .done3 i { width: 17px; height: 17px; }
+/* 다 마치면 쓰기 칸 아래 가운데에 뜨는 큰 다음 단추 */
+.go-next { position: absolute; z-index: 4; left: 50%; bottom: -18px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 10px;
+  padding: 12px 26px 14px; font-size: 22px; font-weight: 600; color: #fff; white-space: nowrap; background: var(--leaf-d); border: 3px solid #fff; border-radius: 999px;
+  box-shadow: 0 6px 0 rgba(60, 100, 50, .45), 0 10px 24px rgba(60, 100, 50, .3); animation: go-pop .5s var(--spring) both, go-breathe 1.8s ease-in-out .6s infinite; }
+.go-next[hidden] { display: none; }
+.go-next .done3 i { width: 20px; height: 20px; }
+.go-next:active { transform: translateX(-50%) translateY(4px) scale(.97); }
+@keyframes go-pop { 0% { transform: translateX(-50%) scale(.3); opacity: 0; } }
+@keyframes go-breathe { 50% { transform: translateX(-50%) scale(1.05); } }
+@keyframes go-pop2 { 0% { transform: scale(.3); opacity: 0; } }
+@keyframes go-breathe2 { 50% { transform: scale(1.05); } }
 .stake.locked { opacity: .5; }
 .stake.just { animation: stake-bloom .8s var(--spring); }
 @keyframes stake-bloom { 0% { transform: scale(1.5) rotate(-6deg); } 60% { transform: scale(.95); } }
@@ -476,6 +493,10 @@ button.next-up:active { transform: scale(.96); }
   .bubble { grid-area: bub; align-self: center; margin: 0; border-radius: 18px; }
   .bubble::after { display: none; }
   .buddy img { grid-area: chick; justify-self: center; width: 100%; max-width: 140px; }
+  /* 다음 단추는 쓰기 칸 아래쪽 안에(아래 단추 줄을 가리지 않게) */
+  .go-next { position: relative; left: auto; bottom: auto; grid-area: pad; align-self: end; justify-self: center; margin-bottom: 12px; transform: none;
+    animation: go-pop2 .5s var(--spring) both, go-breathe2 1.8s ease-in-out .6s infinite; }
+  .go-next:active { transform: translateY(4px) scale(.97); }
   hangul-writer, .prep-pad { grid-area: pad; justify-self: center; }
   .beat-heart { grid-area: pad; top: 30%; }
   #model-btn { grid-area: model; } #clear-btn { grid-area: clear; } .tool-btn.can { grid-area: can; } .tool-btn.gate { grid-area: gate; }
@@ -615,4 +636,12 @@ button.next-up:active { transform: scale(.96); }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .zones .z-img { height: 60px; } .zones::before { top: 66px; }
+}
+@media (max-width: 600px) {
+  .go-next { font-size: 18px; padding: 8px 18px 10px; gap: 8px; margin-bottom: 8px; }
+  .go-next .done3 i { width: 16px; height: 16px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .go-next { font-size: 15px; padding: 5px 12px 6px; gap: 6px; margin-bottom: 4px; border-width: 2px; }
+  .go-next .done3 i { width: 13px; height: 13px; }
 }

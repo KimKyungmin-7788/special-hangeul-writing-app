@@ -40,6 +40,7 @@ const PREP_KEY = 'dugeun-hangeul-prep-v1'; // { 모양 id: { step 지금 걸음 
 // 숙달 기준은 엔진 docs/prewrite.md와 같다(최근 5번 중 4번 별 3개면 다음 걸음, 별 1개가 3번 이어지면 한 걸음 뒤로).
 // 엔진 stable에 stepDecision이 올라오면 그 함수로 바꾼다
 const MASTER = { window: 5, need: 4, failRun: 3 };
+const PENCIL_VOL = 0.5; // 연필 소리 최대 크기(0~1)
 const MAGNET_R = 0.085; // 자석이 끌어당기는 거리(활동지 높이 = 1)
 // 처음 실력 보기: 큰 단계마다 대표 2개를 옅은 도움으로 써 보고, 막힌 단계부터 시작한다
 const BIG = [
@@ -94,8 +95,10 @@ const LV_IMG = ['lv-seed', 'lv-sprout', 'lv-flower']; // 3단계 표지: 씨앗 
 const seeds = (n, max = 3) => `<span class="seeds">${Array.from({ length: max }, (_, i) => i).map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
 const stars = (n) => [0, 1, 2].map((i) => `<img src="${IMG}lv-flower.webp" alt="" class="${i < n ? 'on' : ''}">`).join('');
 // 정원 팻말: 글자 + 씨앗 3개(마친 단계)
-const stake = (ch, cls = '', tag = 'li', attrs = '', sd = seeds(lv(ch))) => `<${tag} class="stake ${cls}" ${attrs}><span class="ch">${ch}</span>${sd}</${tag}>`;
-const pStake = (it, cls = '', tag = 'li', attrs = '') => stake(shapeSvg(it), cls, tag, attrs, seeds(pst(it.id).cleared, 4));
+// 다 마친 글자·모양은 씨앗 대신 별 3개로 '완성'을 분명히 보여 준다
+const done3 = '<span class="done3" role="img" aria-label="완성"><i></i><i></i><i></i></span>';
+const stake = (ch, cls = '', tag = 'li', attrs = '', sd = lv(ch) >= 3 ? done3 : seeds(lv(ch))) => `<${tag} class="stake ${cls}" ${attrs}><span class="ch">${ch}</span>${sd}</${tag}>`;
+const pStake = (it, cls = '', tag = 'li', attrs = '') => stake(shapeSvg(it), cls, tag, attrs, pst(it.id).cleared >= 4 ? done3 : seeds(pst(it.id).cleared, 4));
 
 function show(id) {
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
@@ -131,6 +134,61 @@ const sfx = {
   levelUp() { [784, 988, 1175].forEach((f, i) => tone('triangle', f, f, i * 0.09, 0.28, 0.16)); },
   fanfare() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => { tone('triangle', f, f, i * 0.11, 0.4, 0.2); tone('sine', f * 2, f * 2, i * 0.11, 0.3, 0.06); }); },
 };
+// 연필 소리: 일레븐랩스로 미리 만든 연필 긋는 소리(public/audio/pencil.mp3)를 이어 붙여 돌리고,
+// 펜이 움직이는 빠르기만큼 키운다. 멈추면 조용해지고, 떼면 끝난다
+const pencil = (() => {
+  let raw = null, buf = null, src = null, g = null, last = null, still = 0;
+  fetch('public/audio/pencil.mp3').then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { raw = b; }).catch(() => {});
+  // 크기를 맞추고, 끝 0.3초를 앞머리에 겹쳐 녹여 넣어 되풀이할 때 이음매가 '딸깍' 하지 않게 한다
+  const loopable = (a, b) => {
+    const n = Math.min(Math.floor(a.sampleRate * 0.3), Math.floor(b.length / 3)), len = b.length - n;
+    const out = a.createBuffer(b.numberOfChannels, len, b.sampleRate);
+    let peak = 1e-4;
+    for (let c = 0; c < b.numberOfChannels; c++) for (const x of b.getChannelData(c)) peak = Math.max(peak, Math.abs(x));
+    const k0 = 0.9 / peak; // 녹음이 작아서 가장 큰 곳이 0.9가 되게 키운다
+    for (let c = 0; c < b.numberOfChannels; c++) {
+      const s = b.getChannelData(c), d = out.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = s[i] * k0;
+      for (let i = 0; i < n; i++) { const k = i / n; d[i] = (s[i] * Math.sqrt(k) + s[len + i] * Math.sqrt(1 - k)) * k0; }
+    }
+    return out;
+  };
+  const ready = () => {
+    const a = audio();
+    if (!a || buf || !raw) return;
+    const r = raw; raw = null;
+    a.decodeAudioData(r).then((b) => { buf = loopable(a, b); }).catch(() => {});
+  };
+  const hush = () => { if (g) g.gain.setTargetAtTime(0, ac.currentTime, 0.04); };
+  return {
+    down(x, y, t) {
+      ready();
+      const a = audio(); if (!a || !buf) return;
+      this.up();
+      g = a.createGain(); g.gain.value = 0;
+      src = a.createBufferSource(); src.buffer = buf; src.loop = true;
+      src.connect(g).connect(a.destination);
+      src.start(0, Math.random() * buf.duration);
+      last = { x, y, t };
+    },
+    move(x, y, t) {
+      if (!g || !last) return;
+      const v = Math.hypot(x - last.x, y - last.y) / Math.max(4, t - last.t); // 화면 px/ms
+      last = { x, y, t };
+      const now = ac.currentTime;
+      g.gain.setTargetAtTime(Math.min(PENCIL_VOL, v * PENCIL_VOL * 1.2), now, 0.03);
+      src.playbackRate.setTargetAtTime(0.9 + Math.min(0.25, v * 0.15), now, 0.06);
+      clearTimeout(still); still = setTimeout(hush, 70);
+    },
+    up() {
+      clearTimeout(still);
+      if (!g) return;
+      const s = src;
+      hush(); s.stop(ac.currentTime + 0.25);
+      g = src = last = null;
+    },
+  };
+})();
 // 진동은 학생이 화면을 한 번이라도 누른 뒤에만(그 전에는 브라우저가 막고 경고를 남긴다)
 const buzz = (p) => {
   if (!navigator.vibrate || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return;
@@ -336,6 +394,9 @@ function renderNext() {
   b.classList.toggle('ready', ok);
   $('gate-img').src = `${IMG}${ok ? 'gate-open' : 'gate-locked'}.webp`;
   $('next-txt').textContent = ok ? (last ? '꽃밭 마치기 →' : mode === 'prep' ? '다음 모양 →' : '다음 글자 →') : '꽃이 피면 열려요';
+  // 다 마치면 쓰기 칸 아래에 큰 '다음으로' 단추(정원 문은 눈에 잘 안 띄어서)
+  $('go-next').hidden = !ok || !!check;
+  $('go-next-txt').textContent = last ? '꽃밭 마치기' : mode === 'prep' ? '다음 모양으로' : '다음 글자로';
 }
 function renderShelves() {
   const prepNow = mode === 'prep';
@@ -538,7 +599,9 @@ function startBeat() {
   for (let i = 0; i < BEATS; i++) beatTimers.push(setTimeout(() => pulse(i === BEATS - 1), BEAT_DELAY + i * 1000));
   beatTimers.push(setTimeout(() => { cancelBeat(); submitNow(); }, BEAT_DELAY + BEATS * 1000));
 }
-writer.addEventListener('pointerdown', () => { audio(); cancelBeat(); });
+writer.addEventListener('pointerdown', (e) => { audio(); cancelBeat(); if (e.composedPath()[0]?.tagName === 'CANVAS') pencil.down(e.clientX, e.clientY, e.timeStamp); });
+writer.addEventListener('pointermove', (e) => pencil.move(e.clientX, e.clientY, e.timeStamp));
+for (const t of ['pointerup', 'pointercancel', 'pointerleave']) writer.addEventListener(t, () => pencil.up());
 writer.addEventListener('hw-stroke', startBeat);
 const submitNow = () => (mode === 'prep' ? checkPrep() : writer.submit());
 
@@ -602,7 +665,7 @@ async function judge({ result, feedback, attempt }, ch, L) {
     const st = STAGES[cur.stage];
     await celebrateLetter({ mark: ch, name: ch, tile: st.chars.indexOf(ch), what: '3단계를', left: st.chars.filter((x) => !complete(x)).length, unit: '글자' });
     await wait(250);
-    if (ch === curChar() && !$('write').hidden) return advance(); // 다 되면 다음 글자로 저절로
+    say(`<b>${ch}</b> 완성! <b>다음으로</b> 단추를 눌러요`);
   } else if (L < 2 && before === L) {
     await wait(350);
     await levelUp(L + 1);
@@ -821,19 +884,21 @@ const pad = (() => {
     if (!strokes.length) t0 = e.timeStamp;
     const p = toPt(e), q = magnet() && near(p, ends('start'));
     cur = [q ? { x: q.x, y: q.y, t: p.t } : p]; strokes.push(cur); draw();
+    pencil.down(e.clientX, e.clientY, e.timeStamp);
   });
   cv.addEventListener('pointermove', (e) => {
     if (!cur || e.pointerId !== pid || cur.stuck) return;
+    pencil.move(e.clientX, e.clientY, e.timeStamp);
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     for (const ev of evs.length ? evs : [e]) {
       const p = toPt(ev);
       cur.push(p);
       const q = magnet() && cur.length > 4 && near(p, ends('end'));
-      if (q && Math.hypot(p.x - cur[0].x, p.y - cur[0].y) > MAGNET_R) { cur.push({ x: q.x, y: q.y, t: p.t }); cur.stuck = true; snapFx(q); break; }
+      if (q && Math.hypot(p.x - cur[0].x, p.y - cur[0].y) > MAGNET_R) { cur.push({ x: q.x, y: q.y, t: p.t }); cur.stuck = true; pencil.up(); snapFx(q); break; }
     }
     draw();
   });
-  const end = (e) => { if (e.pointerId !== pid) return; pid = null; cur = null; startBeat(); };
+  const end = (e) => { if (e.pointerId !== pid) return; pid = null; cur = null; pencil.up(); startBeat(); };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   return {
     el,
@@ -923,7 +988,7 @@ async function judgePrep(it, step, o, strokes) {
     const bd = P_BEDS[pcur.bed];
     await celebrateLetter({ mark: shapeSvg(it), name: it.name, tile: pcur.idx, what: '4걸음을', left: bd.items.filter((x) => !pDone(x.id)).length, unit: '모양' });
     await wait(250);
-    if (mode === 'prep' && pItem() === it && !$('write').hidden) return advance();
+    say(`<b>${it.name}</b> 완성! <b>다음으로</b> 단추를 눌러요`);
   } else if (move === 'up' && step < 4) {
     await wait(350);
     await stepUp(step + 1);
@@ -945,7 +1010,7 @@ function runPlace() {
   runCheck({ kind: 'place', items });
 }
 async function runCheck(c) {
-  check = { ...c, i: 0, res: [] };
+  check = { ...c, i: 0, res: [], tries: [] };
   openCheckItem();
   await banner(check.kind === 'place' ? 'lv-seed' : 'lv-sprout', check.kind === 'place' ? '지금 실력 보기 <small>칠판을 보고 옅은 선을 따라 써요</small>' : '꽃밭 과제 <small>벌써 잘 쓰는 글자는 바로 꽃이 펴요</small>', () => wait(700));
 }
@@ -953,6 +1018,7 @@ function openCheckItem() {
   cancelBeat();
   const x = check.items[check.i];
   $('write').classList.add('checking');
+  $('go-next').hidden = true;
   // 아무 도움이 없으면 너무 어려워서, 칠판 획순과 옅은 도움을 함께 보여 준다(글자는 2단계 옅은 안내선, 글자 이전 단계는 점선)
   if (x.it) { setMode('prep'); pad.set(x.it, CHECK_STEP); model.setShape(x.it); }
   else { setMode('hangul'); writer.char = x.ch; applyGuide(LEVELS[1]); model.set(x.ch); }
@@ -989,7 +1055,9 @@ async function judgeCheck(r) {
   await countUp(card.querySelector('.num'), r.score);
   if (r.pass) { sfx.chime(); buzz([30, 60, 30]); } else if (r.stars >= 2) sfx.ok(); else sfx.plop();
   r.send();
-  check.res[check.i] = r.pass;
+  // 실력 보기는 실수일 수 있으니 틀리면 한 번 더 쓰게 하고, 두 번째도 못 넘으면 그때 판정한다
+  const retry = check.kind === 'place' && !r.pass && !check.tries[check.i];
+  if (!retry) check.res[check.i] = r.pass;
   await wait(r.pass ? 450 : 600);
   const tile = $('today').children[check.i], tr = tile.getBoundingClientRect();
   card.style.transformOrigin = '0 0';
@@ -1002,10 +1070,15 @@ async function judgeCheck(r) {
   renderToday();
   const c = { x: tr.left + tr.width / 2, y: tr.top + tr.height / 2 };
   if (r.pass) { sfx.sparkle(); burst(c, 16); buddy('hop', 'celebrate'); say('잘 썼어요! 꽃이 폈어요 🌸'); }
+  else if (retry) { puff(c); buddy('sway', 'think'); say('괜찮아요, 실수일 수 있어요! <b>한 번 더</b> 써 볼까요?'); }
   else { puff(c); buddy('sway', 'think'); say('좋아요, 고마워요!'); }
   await wait(700);
   if (!check) return; // 그사이 지도로 나갔으면 멈춘다
   const x = check.items[check.i];
+  if (retry) { // 같은 문제를 그대로 다시 연다(넘기는 몸짓 없이), 기회가 한 번 남았다고 알려 준다
+    check.tries[check.i] = 1; openCheckItem();
+    say(`괜찮아요! <b>한 번 더</b> 써 봐요 · ${x.it ? `<b>${x.it.name}</b>` : `<b>${x.ch}</b>`}`); return;
+  }
   if (check.kind === 'place' && !r.pass) return finishPlace(x.lvl);
   if (check.i === check.items.length - 1) return check.kind === 'place' ? finishPlace(BIG.length) : finishTask();
   check.i++;
@@ -1047,6 +1120,7 @@ async function afterTask(n, m, firstLeft, open, cleared) {
 $('model-btn').onclick = () => model.toggle();
 $('clear-btn').onclick = () => { cancelBeat(); if (mode === 'prep') pad.clear(); else writer.clear(); };
 $('submit-btn').onclick = () => { audio(); cancelBeat(); submitNow(); };
+$('go-next').onclick = () => { cancelBeat(); advance(); };
 $('next-btn').onclick = () => {
   const b = $('next-btn');
   const ok = mode === 'prep' ? pDone(pItem().id) : complete(curChar());
