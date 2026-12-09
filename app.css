@@ -229,7 +229,14 @@ button.next-up:active { transform: scale(.96); }
 .bed.full .bed-soil { border-style: solid; border-color: rgba(95, 140, 75, .45); background: linear-gradient(180deg, rgba(240, 250, 228, .9), rgba(220, 238, 200, .85)); }
 .stake.next { background-image: url('public/img/garden/stake-now.webp'); animation: invite 1.8s ease-in-out infinite; }
 /* 실력 보기·꽃밭 과제: 칠판 획순은 그대로 보이고, 단계 표지·선반·문만 감춘다(자리는 그대로 두어 화면이 흔들리지 않게) */
-.write.checking .level, .write.checking #next-btn, .write.checking .shelf { visibility: hidden; }
+.write.checking .level, .write.checking #next-btn, .write.checking .shelf { display: none; }
+/* 선반·문이 빠진 만큼 가운데로 모으고, 안내 문구를 쓰기 칸 위 이름표로 */
+@media (min-width: 601px) and (min-height: 521px) {
+  .write.checking .write-body { min-height: calc(100dvh - 130px); align-items: center; align-content: center; }
+  .write.checking .lv-txt { margin: 0 0 12px; padding: 6px 22px 8px; font-size: 21px; background: var(--cream); border: 3px solid var(--wood); border-radius: 999px; box-shadow: 0 4px 0 var(--wood-d); }
+  .write.checking .side.right .can { grid-column: 1 / -1; }
+  .write.checking .beat-heart { top: 60px; }
+}
 #clear-go { margin-bottom: 8px; }
 @keyframes beat { 18% { transform: scale(1.03); filter: drop-shadow(0 0 14px rgba(247, 168, 162, .7)); } 40% { transform: scale(.99); } }
 @keyframes beat-last { 18% { transform: scale(1.055); filter: drop-shadow(0 0 22px rgba(247, 168, 162, .85)); } 42% { transform: scale(.98); } }
@@ -287,6 +294,11 @@ button.next-up:active { transform: scale(.96); }
 .judge .stars img:nth-child(3) { animation-delay: .24s; }
 @keyframes stamp { from { transform: scale(2.4); opacity: 0; } }
 @keyframes star-in { from { transform: scale(0) rotate(-160deg); } }
+.judge .word { font-size: clamp(22px, 3.4vw, 32px); font-weight: 600; color: var(--bark); text-shadow: 0 3px 0 #fff; animation: star-in .5s var(--spring) .3s both; }
+.judge .next { display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 600; color: var(--leaf-d); animation: star-in .5s var(--spring) .45s both; }
+.judge .goal { display: inline-flex; gap: 5px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 248, 234, .9); }
+.judge .goal i { width: 22px; height: 24px; background: url('public/img/garden/lv-flower.webp') center / contain no-repeat; opacity: .25; filter: grayscale(1); }
+.judge .goal i.on { opacity: 1; filter: none; }
 .judge .veil { position: absolute; inset: 0; background: rgba(255, 248, 234, .6); animation: fade .2s both; }
 @keyframes fade { from { opacity: 0; } }
 
@@ -420,6 +432,8 @@ button.next-up:active { transform: scale(.96); }
 .map-tools { display: flex; justify-content: flex-end; gap: 8px; margin: -6px 4px 14px; flex-wrap: wrap; }
 .share-chip { padding: 6px 14px; font-size: 15px; color: var(--ink); background: var(--cream); border: 2px solid rgba(185, 128, 60, .4); border-radius: 999px; }
 .share-chip b { color: var(--leaf-d); }
+.home-chip { display: inline-flex; align-items: center; gap: 6px; }
+.home-chip img { width: 24px; height: 24px; }
 
 /* ---------- 자료로 써도 될지 묻기 ---------- */
 .consent { display: grid; place-items: center; min-height: 100dvh; }

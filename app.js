@@ -40,6 +40,7 @@ const PREP_KEY = 'dugeun-hangeul-prep-v1'; // { 모양 id: { step 지금 걸음 
 // 숙달 기준은 엔진 docs/prewrite.md와 같다(최근 5번 중 4번 별 3개면 다음 걸음, 별 1개가 3번 이어지면 한 걸음 뒤로).
 // 엔진 stable에 stepDecision이 올라오면 그 함수로 바꾼다
 const MASTER = { window: 5, need: 4, failRun: 3 };
+const MAGNET_R = 0.085; // 자석이 끌어당기는 거리(활동지 높이 = 1)
 // 처음 실력 보기: 큰 단계마다 대표 2개를 옅은 도움으로 써 보고, 막힌 단계부터 시작한다
 const BIG = [
   { name: '글자 이전 단계', reps: [{ prep: '06' }, { prep: '10' }] },
@@ -804,17 +805,32 @@ const pad = (() => {
   const draw = () => { if (item) paintSheet(c, cv.width, cv.height, item, fix ?? pst(item.id).step, strokes); };
   seedImg.onload = flowerImg.onload = draw;
   const toPt = (e) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * SHEET_W, y: (e.clientY - r.top) / r.height, t: Math.max(0, Math.round(e.timeStamp - t0)) }; };
+  // 자석: 1·2걸음(연습)에서는 끝점(씨앗·꽃) 가까이 대면 거기서 시작하고, 반대쪽 끝점 가까이 가면 찰싹 붙는다(실력 보기·과제는 그대로)
+  const magnet = () => !fix && item && pst(item.id).step <= 2;
+  // 방향은 자유라 씨앗·꽃 어느 쪽에서 시작해도 된다. 닫힌 모양은 시작점만 붙인다
+  const ends = (which) => parsePath(item.d).flatMap((s) => (s.closed ? (which === 'start' ? [s.pts[0]] : []) : [s.pts[0], s.pts[s.pts.length - 1]]));
+  const near = (p, pts) => pts.find((q) => Math.hypot(p.x - q.x, p.y - q.y) <= MAGNET_R);
+  const snapFx = (q) => {
+    const r = cv.getBoundingClientRect(), c = { x: r.left + (q.x / SHEET_W) * r.width, y: r.top + q.y * r.height };
+    sfx.ok(); buzz(18); burst(c, 8);
+  };
   cv.addEventListener('pointerdown', (e) => {
     if (pid !== null) return;
     e.preventDefault(); audio(); cancelBeat();
     pid = e.pointerId; try { cv.setPointerCapture(pid); } catch { /* 지원 안 하는 브라우저 */ }
     if (!strokes.length) t0 = e.timeStamp;
-    cur = [toPt(e)]; strokes.push(cur); draw();
+    const p = toPt(e), q = magnet() && near(p, ends('start'));
+    cur = [q ? { x: q.x, y: q.y, t: p.t } : p]; strokes.push(cur); draw();
   });
   cv.addEventListener('pointermove', (e) => {
-    if (!cur || e.pointerId !== pid) return;
+    if (!cur || e.pointerId !== pid || cur.stuck) return;
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-    for (const ev of evs.length ? evs : [e]) cur.push(toPt(ev));
+    for (const ev of evs.length ? evs : [e]) {
+      const p = toPt(ev);
+      cur.push(p);
+      const q = magnet() && cur.length > 4 && near(p, ends('end'));
+      if (q && Math.hypot(p.x - cur[0].x, p.y - cur[0].y) > MAGNET_R) { cur.push({ x: q.x, y: q.y, t: p.t }); cur.stuck = true; snapFx(q); break; }
+    }
     draw();
   });
   const end = (e) => { if (e.pointerId !== pid) return; pid = null; cur = null; startBeat(); };
@@ -856,7 +872,7 @@ function decide(hist) {
 
 async function judgePrep(it, step, o, strokes) {
   const top = o.stars === 3, rect = pad.el.getBoundingClientRect();
-  // 1) 그린 활동지가 카드로 떠오르며 꽃 도장(점수 숫자 대신 꽃 셋)
+  // 1) 그린 활동지가 카드로 떠오르며 점수와 꽃 도장
   const card = document.createElement('div');
   card.className = 'judge sheet' + (top ? '' : ' low');
   Object.assign(card.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
@@ -867,23 +883,28 @@ async function judgePrep(it, step, o, strokes) {
   paintSheet(cc.getContext('2d'), cc.width, cc.height, it, step, strokes);
   pad.clear();
   card.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04) translateY(-6px)' }], { duration: 220, fill: 'forwards', easing: 'ease-out' });
-  card.insertAdjacentHTML('beforeend', `<div class="veil"></div><div class="stamp"><div class="stars big">${stars(o.stars)}</div></div>`);
-  await wait(420);
-  if (top) { sfx.chime(); buzz([30, 60, 30]); } else if (o.stars >= 2) sfx.ok(); else sfx.plop();
-  await wait(top ? 450 : 600);
-
-  // 2) 기록: 이 기기에 걸음 진행, 허락했으면 서버로
-  sendPrep(it, step, o, strokes);
+  // 걸음 판정을 먼저 계산해 도장에 함께 보여 준다(점수·한마디·다음 걸음까지 모은 꽃)
   const s = { ...pst(it.id) }, wasDone = s.cleared >= 4;
-  let move = 'stay';
+  let move = 'stay', got = 0;
   if (s.step === step) {
     s.hist = [...s.hist, o.stars].slice(-10);
     move = decide(s.hist);
     if (move === 'down' && step === 1) move = 'stay';
+    got = s.hist.slice(-MASTER.window).filter((x) => x === 3).length;
     if (move === 'up') { s.cleared = Math.max(s.cleared, step); s.step = Math.min(4, step + 1); s.hist = []; }
     if (move === 'down') { s.step = step - 1; s.hist = []; }
-    prep[it.id] = s; store.set(PREP_KEY, prep);
   }
+  const word = top ? '완벽해요!' : o.stars === 2 ? '거의 다 왔어요' : '한 번 더 해 봐요';
+  const goal = move === 'up' ? (step === 4 ? '모양 완성!' : '다음 걸음으로!')
+    : s.step === step && !(wasDone && step === 4) ? `<span class="goal">${[...Array(MASTER.need)].map((_, k) => `<i class="${k < got ? 'on' : ''}"></i>`).join('')}</span>` : '';
+  card.insertAdjacentHTML('beforeend', `<div class="veil"></div><div class="stamp"><div class="num">0</div><div class="stars">${stars(o.stars)}</div><div class="word">${word}</div>${goal ? `<div class="next">${goal}</div>` : ''}</div>`);
+  await countUp(card.querySelector('.num'), o.score);
+  if (top) { sfx.chime(); buzz([30, 60, 30]); } else if (o.stars >= 2) sfx.ok(); else sfx.plop();
+  await wait(top ? 800 : 1000);
+
+  // 2) 기록: 이 기기에 걸음 진행, 허락했으면 서버로
+  sendPrep(it, step, o, strokes);
+  if (pst(it.id).step === step) { prep[it.id] = s; store.set(PREP_KEY, prep); }
   const W = SHEET_W, entry = { // 선반 칩은 정사각 캔버스라 활동지를 가운데에 줄여 담는다
     strokes: strokes.map((st) => st.map((p) => ({ x: p.x / W, y: 0.5 + (p.y - 0.5) / W }))), top, tag: `🌸${o.stars}` };
   (shelves[pKey(it)] ||= []).push(entry);
@@ -911,7 +932,6 @@ async function judgePrep(it, step, o, strokes) {
     say(`괜찮아요! <b>${P_STEPS[s.step - 1]}</b>에서 한 번 더 연습해요`);
   } else {
     renderLevel(false);
-    const got = s.hist.slice(-MASTER.window).filter((x) => x === 3).length;
     if (!top) say(sayFor(it, o));
     else if (s.cleared >= 4 && s.step === 4) say('꽃이 피었어요 🌸');
     else say(`꽃 <b>${got}개</b>! ${MASTER.need}개를 모으면 다음 걸음이에요`);
@@ -965,8 +985,8 @@ async function judgeCheck(r) {
     pad.clear();
   } else drawStrokes(cc, r.strokes, true);
   card.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04) translateY(-6px)' }], { duration: 220, fill: 'forwards', easing: 'ease-out' });
-  card.insertAdjacentHTML('beforeend', `<div class="veil"></div><div class="stamp">${prepNow ? '' : '<div class="num">0</div>'}<div class="stars${prepNow ? ' big' : ''}">${stars(r.stars)}</div></div>`);
-  if (prepNow) await wait(420); else await countUp(card.querySelector('.num'), r.score);
+  card.insertAdjacentHTML('beforeend', `<div class="veil"></div><div class="stamp"><div class="num">0</div><div class="stars">${stars(r.stars)}</div></div>`);
+  await countUp(card.querySelector('.num'), r.score);
   if (r.pass) { sfx.chime(); buzz([30, 60, 30]); } else if (r.stars >= 2) sfx.ok(); else sfx.plop();
   r.send();
   check.res[check.i] = r.pass;
