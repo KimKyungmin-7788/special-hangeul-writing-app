@@ -59,6 +59,7 @@ function renderLetter(ch) {
 }
 
 // ---------- 모양(글자 이전 단계) ----------
+const PBOX_H = 43; // 모양 칸 높이(mm): 걸음마다 두 칸씩 나란히, A4 한 장에 8칸
 const STEPS = [
   ['흙길 안에서', '넓은 흙길 밖으로 나가지 않게 씨앗에서 꽃까지 그어요'],
   ['점선 따라', '점선 위를 따라 그어요'],
@@ -95,7 +96,8 @@ function renderShape(id) {
       <div><h1>${it.name}<small>${area ? area.name : ''}</small></h1>
         <p>${say('씨앗에서 시작해 꽃까지 그어요.')} 한 칸씩 내려가며 도움이 줄어들어요.</p></div>
     </div>
-    ${STEPS.map(([name, tip], i) => `<div class="prow"><div class="say"><h2><span class="no">${i + 1}</span>${name}</h2><p>${say(tip)}</p></div>${shapeBox(it, i + 1, 47)}</div>`).join('')}`;
+    ${STEPS.map(([name, tip], i) => `<div class="row"><h2><span class="no">${i + 1}</span>${name}<small>${say(tip)}</small></h2>
+      <div class="boxes">${shapeBox(it, i + 1, PBOX_H)}${shapeBox(it, i + 1, PBOX_H)}</div></div>`).join('')}`;
 }
 
 // ---------- 고르기·인쇄 ----------
