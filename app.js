@@ -49,10 +49,9 @@ const BIG = [
   { name: '모음', reps: [{ ch: 'ㅏ' }, { ch: 'ㅗ' }], stages: [2, 3] },
   { name: '가나다', reps: [{ ch: '가' }, { ch: '마' }], stages: [4, 5] },
 ];
-const CHECK_STEP = 2; // 실력 보기·과제의 글자 이전 단계 걸음(점선 따라)
+const CHECK_STEP = 2; // 실력 보기의 글자 이전 단계 걸음(점선 따라)
 const PLACE_KEY = 'dugeun-hangeul-place-v1'; // { level: 처음 막힌 큰 단계 0~4(4는 모두 통과), at }
 const DAY_KEY = 'dugeun-hangeul-days-v1'; // { 'YYYY-MM-DD': { n 쓴 횟수, sum 점수 합, top 90점 넘은 횟수, flowers 그날 끝의 핀 꽃 수, items: { 글자·모양 이름: 그날 최고 점수 } } }
-const TASK_KEY = 'dugeun-hangeul-tasks-v1'; // { 'L0': true, 'P2': true } 꽃밭 과제를 마쳤는지
 const TOP = 90; // 이 점수 이상이면 성공: 위 선반(반짝 글씨)으로, 다음 단계로
 const BEATS = 2; // 펜을 뗀 뒤 두근 횟수(1초에 한 번). 마지막 두근 뒤 1초에 채점
 const BEAT_DELAY = 500; // 펜을 뗀 뒤 첫 두근까지 기다림: 다음 획을 쓰려던 학생을 재촉하지 않게
@@ -73,10 +72,9 @@ let engineVersion = '';
 let cur = { stage: 0, idx: 0 };
 let prep = store.get(PREP_KEY, {});
 let place = store.get(PLACE_KEY, null);
-let tasks = store.get(TASK_KEY, {});
 let days = store.get(DAY_KEY, {});
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-// 한 번 쓸 때마다 오늘 기록에 더한다(점수가 있는 모든 쓰기: 글자·모양·실력 보기·과제)
+// 한 번 쓸 때마다 오늘 기록에 더한다(점수가 있는 모든 쓰기: 글자·모양·실력 보기)
 function logDay(name, score) {
   if (!name || !Number.isFinite(score)) return;
   const k = dayKey(), d = days[k] || { n: 0, sum: 0, top: 0, flowers: 0, items: {} };
@@ -85,7 +83,7 @@ function logDay(name, score) {
   d.flowers = flowerCount();
   days[k] = d; store.set(DAY_KEY, days);
 }
-let check = null; // 실력 보기·꽃밭 과제 중이면 { kind: 'place'|'task', items: [{ ch } | { it }], i, res: [통과 여부], ... }
+let check = null; // 실력 보기 중이면 { kind: 'place', items: [{ ch } | { it }], i, res: [통과 여부], ... }
 let mode = 'hangul'; // 쓰기 화면이 지금 글자(hangul)인지 글자 이전 단계(prep)인지
 let pcur = { bed: 0, idx: 0 };
 const shelves = {}; // 글자별로 이번에 쓴 글씨 { strokes, score, level }[] (새로고침하면 비워짐)
@@ -342,14 +340,14 @@ function renderReport() {
 }
 // 한 줄 평가: 최근 3일과 그 전 3일 평균을 견주고, 연습한 날·핀 꽃으로 한마디
 function reportSay(keys, avg, flowers, now) {
-  if (!keys.length) return '오늘 첫 글씨를 써서 정원을 시작해 봐요! 🌱';
+  if (!keys.length) return `<img class="rp-say-ic" src="${IMG}lv-seed.webp" alt="">오늘 첫 글씨를 써서 정원을 시작해 봐요!`;
   const mean = (ks) => { const n = ks.reduce((t, k) => t + days[k].n, 0); return n ? ks.reduce((t, k) => t + days[k].sum, 0) / n : null; };
   const a = mean(keys.slice(-3)), b = mean(keys.slice(-6, -3)), where = BIG[now].name;
-  if (b !== null && a - b >= 5) return `🌷 점수가 쑥쑥 오르고 있어요! 요즘 평균이 전보다 <b>${Math.round(a - b)}점</b> 올랐어요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
-  if (b !== null && b - a >= 5) return `🌱 요즘 조금 어려운 글자를 만나고 있어요. 천천히 따라 쓰면 다시 꽃이 펴요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
-  if (avg >= 85) return `⭐ 글씨가 아주 또박또박해요! 평균 <b>${avg}점</b>, 꽃이 <b>${flowers}송이</b> 피었어요.`;
-  if (keys.length >= 5) return `🌼 <b>${keys.length}일</b> 동안 꾸준히 연습했어요. 꾸준함이 최고의 힘이에요!`;
-  return `🌱 좋은 출발이에요! 꽃이 <b>${flowers}송이</b> 피었고, 지금은 <b>${where}</b> 꽃밭에 있어요.`;
+  if (b !== null && a - b >= 5) return `<img class="rp-say-ic" src="${IMG}lv-flower.webp" alt="">점수가 쑥쑥 오르고 있어요! 요즘 평균이 전보다 <b>${Math.round(a - b)}점</b> 올랐어요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
+  if (b !== null && b - a >= 5) return `<img class="rp-say-ic" src="${IMG}lv-sprout.webp" alt="">요즘 조금 어려운 글자를 만나고 있어요. 천천히 따라 쓰면 다시 꽃이 펴요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
+  if (avg >= 85) return `<img class="rp-say-ic" src="${IMG}medal.webp" alt="">글씨가 아주 또박또박해요! 평균 <b>${avg}점</b>, 꽃이 <b>${flowers}송이</b> 피었어요.`;
+  if (keys.length >= 5) return `<img class="rp-say-ic" src="${IMG}pot.webp" alt=""><b>${keys.length}일</b> 동안 꾸준히 연습했어요. 꾸준함이 최고의 힘이에요!`;
+  return `<img class="rp-say-ic" src="${IMG}lv-sprout.webp" alt="">좋은 출발이에요! 꽃이 <b>${flowers}송이</b> 피었고, 지금은 <b>${where}</b> 꽃밭에 있어요.`;
 }
 
 // ---------- 쓰기 화면 ----------
@@ -357,13 +355,7 @@ const writer = $('writer');
 
 // 처음 글자를 쓰기 시작할 때 한 번만 자료로 써도 될지 묻는다
 const startWrite = (stage, idx) => (share === null ? openConsent(() => enterStage(stage, idx)) : enterStage(stage, idx));
-// 꽃밭에 처음 들어가면 과제부터: 아직 안 핀 글자를 하나씩 옅은 도움으로 써 보고, 통과한 글자는 꽃을 피운 채 건너뛴다
-function enterStage(stage, idx) {
-  const left = STAGES[stage].chars.filter((c) => !complete(c));
-  if (tasks[`L${stage}`] || !left.length) return openWrite(stage, idx);
-  runCheck({ kind: 'task', key: `L${stage}`, items: left.map((ch) => ({ ch })), back: (n, m) => afterTask(n, m,
-    () => STAGES[stage].chars.findIndex((c) => !complete(c)), (i) => openWrite(stage, i), () => stageClear(stage)) });
-}
+function enterStage(stage, idx) { openWrite(stage, idx); } // 글자마다 3단계를 차례로
 
 function setMode(m) {
   mode = m;
@@ -391,12 +383,7 @@ function openWrite(stage, idx) {
 
 // 글자 이전 단계: 같은 쓰기 화면에 흙밭 활동지를 끼운다. 정원 연출(두근두근·별 도장·선반·배너·메달)은 글자와 같다
 const startPrep = (b, i) => (share === null ? openConsent(() => enterBed(b, i)) : enterBed(b, i));
-function enterBed(b, i) {
-  const left = P_BEDS[b].items.filter((it) => !pDone(it.id));
-  if (tasks[`P${b}`] || !left.length) return openPrep(b, i);
-  runCheck({ kind: 'task', key: `P${b}`, items: left.map((it) => ({ it })), back: (n, m) => afterTask(n, m,
-    () => P_BEDS[b].items.findIndex((it) => !pDone(it.id)), (k) => openPrep(b, k), () => bedClear(b)) });
-}
+function enterBed(b, i) { openPrep(b, i); } // 모양마다 4걸음을 차례로
 function openPrep(b, i) {
   cancelBeat();
   setMode('prep');
@@ -416,10 +403,10 @@ function openPrep(b, i) {
 
 // 오늘 배울 글자: 무엇을 완성했고 어디까지 했는지
 function renderToday(justDone) {
-  if (check) { // 실력 보기·과제: 이번에 쓸 것들, 지나간 것은 통과하면 꽃 팻말
+  if (check) { // 실력 보기: 이번에 쓸 것들, 지나간 것은 통과하면 꽃 팻말
     $('today').innerHTML = check.items.map((x, i) => stake(x.it ? shapeSvg(x.it) : x.ch,
       [i === check.i ? 'now' : '', check.res[i] ? 'done' : '', i > check.i ? 'locked' : ''].join(' '), 'li', '', '')).join('');
-    $('today-count').innerHTML = `${check.kind === 'place' ? '실력 보기' : '과제'}<b>${check.i + 1} / ${check.items.length}</b>`;
+    $('today-count').innerHTML = `실력 보기<b>${check.i + 1} / ${check.items.length}</b>`;
     return;
   }
   if (mode === 'prep') {
@@ -439,7 +426,7 @@ function renderToday(justDone) {
   $('today-count').innerHTML = `완성<b>${n} / ${st.chars.length}</b>`;
 }
 function renderLevel(animate) {
-  if (check) { $('lv-txt').textContent = `${check.kind === 'place' ? '지금 실력 보기' : '꽃밭 과제'} · 옅은 선을 따라 써요`; return; }
+  if (check) { $('lv-txt').textContent = '지금 실력 보기 · 옅은 선을 따라 써요'; return; }
   if (mode === 'prep') renderPrepLevel();
   else renderLetterLevel();
   if (animate) { const el = $('level'); el.classList.remove('up'); void el.offsetWidth; el.classList.add('up'); }
@@ -741,7 +728,7 @@ async function judge({ result, feedback, attempt }, ch, L) {
     await wait(350);
     await levelUp(L + 1);
   } else {
-    say(`<b>${score}점!</b> 꽃이 피었어요 🌸`);
+    say(`<b>${score}점!</b> 꽃이 피었어요 <img class="say-ic" src="${IMG}lv-flower.webp" alt="">`);
   }
   renderNext();
 }
@@ -827,7 +814,7 @@ async function celebrateLetter({ mark, name, tile: ti, what, left, unit }) {
     { duration: reduced ? 1 : 650, easing: 'ease-out', fill: 'forwards' });
   const r = m.getBoundingClientRect();
   setTimeout(() => burst({ x: r.left + r.width / 2, y: r.top + r.height / 2 }, 56), 200);
-  say(`<b>${name}</b> 꽃이 활짝! ${what} 모두 해냈어요 🎉`);
+  say(`<b>${name}</b> 꽃이 활짝! ${what} 모두 해냈어요 <img class="say-ic" src="${IMG}lv-flower.webp" alt="">`);
   await wait(850);
 
   // 오늘 배울 글자 줄의 그 글자 칸으로
@@ -868,7 +855,7 @@ function burst({ x, y }, count) {
     const b = document.createElement('div');
     const star = i % 5 === 0;
     b.className = 'bit' + (star ? ' star' : '');
-    if (star) b.textContent = '★'; else b.style.background = colors[i % colors.length];
+    if (!star) b.style.background = colors[i % colors.length]; // 별 조각은 CSS로 그린 금별
     if (!star && i % 4 === 0) b.style.borderRadius = '50% 50% 50% 0'; // 꽃잎과 잎사귀
     b.style.left = `${x - 6}px`; b.style.top = `${y - 6}px`;
     $('fx').append(b);
@@ -935,11 +922,11 @@ function paintSheet(c, w, h, item, step, strokes) {
 }
 const pad = (() => {
   const el = $('prep-pad'), cv = $('prep-canvas'), c = cv.getContext('2d');
-  let item = null, fix = null, strokes = [], cur = null, pid = null, t0 = 0; // fix: 실력 보기·과제는 점선 걸음으로 고정
+  let item = null, fix = null, strokes = [], cur = null, pid = null, t0 = 0; // fix: 실력 보기는 점선 걸음으로 고정
   const draw = () => { if (item) paintSheet(c, cv.width, cv.height, item, fix ?? pst(item.id).step, strokes); };
   seedImg.onload = flowerImg.onload = draw;
   const toPt = (e) => { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * SHEET_W, y: (e.clientY - r.top) / r.height, t: Math.max(0, Math.round(e.timeStamp - t0)) }; };
-  // 자석: 1·2걸음(연습)에서는 끝점(씨앗·꽃) 가까이 대면 거기서 시작하고, 반대쪽 끝점 가까이 가면 찰싹 붙는다(실력 보기·과제는 그대로)
+  // 자석: 1·2걸음(연습)에서는 끝점(씨앗·꽃) 가까이 대면 거기서 시작하고, 반대쪽 끝점 가까이 가면 찰싹 붙는다(실력 보기는 그대로)
   const magnet = () => !fix && item && pst(item.id).step <= 2;
   // 방향은 자유라 씨앗·꽃 어느 쪽에서 시작해도 된다. 닫힌 모양은 시작점만 붙인다
   const ends = (which) => parsePath(item.d).flatMap((s) => (s.closed ? (which === 'start' ? [s.pts[0]] : []) : [s.pts[0], s.pts[s.pts.length - 1]]));
@@ -1043,7 +1030,7 @@ async function judgePrep(it, step, o, strokes) {
   sendPrep(it, step, o, strokes);
   if (pst(it.id).step === step) { prep[it.id] = s; store.set(PREP_KEY, prep); }
   const W = SHEET_W, entry = { // 선반 칩은 정사각 캔버스라 활동지를 가운데에 줄여 담는다
-    strokes: strokes.map((st) => st.map((p) => ({ x: p.x / W, y: 0.5 + (p.y - 0.5) / W }))), top, tag: `🌸${o.stars}` };
+    strokes: strokes.map((st) => st.map((p) => ({ x: p.x / W, y: 0.5 + (p.y - 0.5) / W }))), top, tag: `<img class="sc-ic" src="${IMG}lv-flower.webp" alt="꽃">${o.stars}` };
   (shelves[pKey(it)] ||= []).push(entry);
   const stillHere = mode === 'prep' && pItem() === it && !$('write').hidden;
   if (!stillHere) { card.remove(); return; }
@@ -1070,13 +1057,13 @@ async function judgePrep(it, step, o, strokes) {
   } else {
     renderLevel(false);
     if (!top) say(sayFor(it, o));
-    else if (s.cleared >= 4 && s.step === 4) say('꽃이 피었어요 🌸');
+    else if (s.cleared >= 4 && s.step === 4) say(`꽃이 피었어요 <img class="say-ic" src="${IMG}lv-flower.webp" alt="">`);
     else say(`꽃 <b>${got}개</b>! ${MASTER.need}개를 모으면 다음 걸음이에요`);
   }
   renderNext();
 }
 
-// ---------- 실력 보기·꽃밭 과제: 같은 쓰기 화면에서 칠판 획순과 옅은 안내선(점선)을 보며 써 본다. 단계 표지·선반은 감춘다 ----------
+// ---------- 실력 보기: 같은 쓰기 화면에서 칠판 획순과 옅은 안내선(점선)을 보며 써 본다. 단계 표지·선반은 감춘다 ----------
 function runPlace() {
   const items = BIG.flatMap((b, lvl) => b.reps.map((r) => (r.prep ? { it: P_ITEMS.find((x) => x.id === r.prep), lvl } : { ch: r.ch, lvl })));
   runCheck({ kind: 'place', items });
@@ -1084,19 +1071,19 @@ function runPlace() {
 async function runCheck(c) {
   check = { ...c, i: 0, res: [], tries: [] };
   openCheckItem();
-  await banner(check.kind === 'place' ? 'lv-seed' : 'lv-sprout', check.kind === 'place' ? '지금 실력 보기 <small>칠판을 보고 옅은 선을 따라 써요</small>' : '꽃밭 과제 <small>벌써 잘 쓰는 글자는 바로 꽃이 펴요</small>', () => wait(700));
+  await banner('lv-seed', '지금 실력 보기 <small>칠판을 보고 옅은 선을 따라 써요</small>', () => wait(700));
 }
 function openCheckItem() {
   cancelBeat();
   const x = check.items[check.i];
   $('write').classList.add('checking');
-  $('write').classList.toggle('placing', check.kind === 'place');
+  $('write').classList.add('placing');
   $('sheet-link').href = x.it ? `sheet.html?p=${x.it.id}` : `sheet.html?ch=${encodeURIComponent(x.ch)}`;
   $('go-next').hidden = true;
   // 아무 도움이 없으면 너무 어려워서, 칠판 획순과 옅은 도움을 함께 보여 준다(글자는 2단계 옅은 안내선, 글자 이전 단계는 점선)
   if (x.it) { setMode('prep'); pad.set(x.it, CHECK_STEP); model.setShape(x.it); }
   else { setMode('hangul'); writer.char = x.ch; applyGuide(LEVELS[1]); model.set(x.ch); }
-  $('write-title').textContent = check.kind === 'place' ? '지금 실력 보기' : '꽃밭 과제';
+  $('write-title').textContent = '지금 실력 보기';
   renderToday();
   renderLevel(false);
   buddy(null);
@@ -1131,7 +1118,7 @@ async function judgeCheck(r) {
   if (r.pass) { sfx.chime(); buzz([30, 60, 30]); } else if (r.stars >= 2) sfx.ok(); else sfx.plop();
   r.send();
   // 실력 보기는 실수일 수 있으니 틀리면 한 번 더 쓰게 하고, 두 번째도 못 넘으면 그때 판정한다
-  const retry = check.kind === 'place' && !r.pass && !check.tries[check.i];
+  const retry = !r.pass && !check.tries[check.i];
   if (!retry) check.res[check.i] = r.pass;
   await wait(r.pass ? 450 : 600);
   const tile = $('today').children[check.i], tr = tile.getBoundingClientRect();
@@ -1144,7 +1131,7 @@ async function judgeCheck(r) {
   card.remove();
   renderToday();
   const c = { x: tr.left + tr.width / 2, y: tr.top + tr.height / 2 };
-  if (r.pass) { sfx.sparkle(); burst(c, 16); buddy('hop', 'celebrate'); say('잘 썼어요! 꽃이 폈어요 🌸'); }
+  if (r.pass) { sfx.sparkle(); burst(c, 16); buddy('hop', 'celebrate'); say(`잘 썼어요! 꽃이 폈어요 <img class="say-ic" src="${IMG}lv-flower.webp" alt="">`); }
   else if (retry) { puff(c); buddy('sway', 'think'); say('괜찮아요, 실수일 수 있어요! <b>한 번 더</b> 써 볼까요?'); }
   else { puff(c); buddy('sway', 'think'); say('좋아요, 고마워요!'); }
   await wait(700);
@@ -1154,8 +1141,8 @@ async function judgeCheck(r) {
     check.tries[check.i] = 1; openCheckItem();
     say(`괜찮아요! <b>한 번 더</b> 써 봐요 · ${x.it ? `<b>${x.it.name}</b>` : `<b>${x.ch}</b>`}`); return;
   }
-  if (check.kind === 'place' && !r.pass) return finishPlace(x.lvl);
-  if (check.i === check.items.length - 1) return check.kind === 'place' ? finishPlace(BIG.length) : finishTask();
+  if (!r.pass) return finishPlace(x.lvl);
+  if (check.i === check.items.length - 1) return finishPlace(BIG.length);
   check.i++;
   slideTo(openCheckItem);
 }
@@ -1169,28 +1156,6 @@ function finishPlace(L) {
   const go = L === 0 ? () => startPrep(0, 0) : () => startWrite(BIG[L].stages[0], 0);
   showClear('끝까지 잘 써 줬어요!', tried, `고마워요! ${BIG[L].name}부터 함께 꽃을 피워 봐요.${before ? ` ${before} 꽃밭도 열어 두었어요.` : ''}`, { label: `${BIG[L].name} 꽃밭으로`, run: go });
 }
-function finishTask() {
-  const { key, items, res, back } = check;
-  endCheck();
-  tasks[key] = true; store.set(TASK_KEY, tasks);
-  let n = 0;
-  items.forEach((x, i) => {
-    if (!res[i]) return;
-    n++;
-    if (x.it) prep[x.it.id] = { step: 4, cleared: 4, hist: [] }; else done[x.ch] = 3;
-  });
-  store.set(KEY, done); store.set(PREP_KEY, prep);
-  back(n, items.length);
-}
-// 과제가 끝나면 남은 첫 글자부터 연습, 다 통과했으면 꽃밭 완성
-async function afterTask(n, m, firstLeft, open, cleared) {
-  const i = firstLeft();
-  if (i < 0) return cleared();
-  open(i);
-  if (n) await banner('lv-flower', `${n}개는 벌써 꽃이 폈어요! <small>남은 ${m - n}개를 연습해요</small>`, () => wait(700));
-  else say('하나씩 연습해 봐요! 칠판을 보고 따라 써요');
-}
-
 // ---------- 버튼 ----------
 $('model-btn').onclick = () => model.toggle();
 $('clear-btn').onclick = () => { cancelBeat(); if (mode === 'prep') pad.clear(); else writer.clear(); };

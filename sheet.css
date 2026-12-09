@@ -51,4 +51,7 @@ body { margin: 0; font-family: '학교안심 둥근미소', sans-serif; color: #
 .box { border: .4mm solid #cdb48d; border-radius: 1.5mm; background: #fff; }
 
 .sh-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding-top: 2.5mm; border-top: .6mm solid #d9c4a0; font-size: 11pt; color: #8a7560; }
-.sh-foot .check { font-size: 18pt; letter-spacing: 2mm; color: #e9d29a; }
+.sh-foot .check { display: flex; gap: 3mm; }
+/* 선생님이 칠할 빈 별(테두리만) */
+.sh-foot .check i { position: relative; width: 7mm; height: 7mm; background: #d9b86a; clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.sh-foot .check i::after { content: ''; position: absolute; inset: .45mm; background: #fff; clip-path: inherit; }

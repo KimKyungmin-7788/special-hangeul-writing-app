@@ -137,14 +137,14 @@
   </header>
   <!-- 학생 화면은 단순하게: 선생님용 도구는 단추 하나 뒤에 모은다 -->
   <div class="map-tools">
-    <button class="report-btn" id="report-btn">📊 나의 기록</button>
+    <button class="report-btn" id="report-btn"><img class="btn-ic" src="public/img/garden/record.webp" alt="">나의 기록</button>
     <button class="teacher-btn" id="teacher-btn" aria-expanded="false" aria-controls="teacher-panel">선생님 메뉴 ▾</button>
   </div>
   <div class="teacher-panel" id="teacher-panel" hidden>
     <button class="share-chip" id="share-chip"></button>
     <button class="share-chip" id="place-btn">처음 실력 보기</button>
     <button class="share-chip home-chip" id="intro-btn"><img src="public/img/garden/home.webp" alt="" width="24" height="24">처음 화면</button>
-    <a class="share-chip" id="map-sheet" href="sheet.html" target="_blank" rel="noopener">🖨 종이 활동지</a>
+    <a class="share-chip" id="map-sheet" href="sheet.html" target="_blank" rel="noopener"><img class="btn-ic" src="public/img/garden/sheet.webp" alt="">종이 활동지</a>
   </div>
   <!-- 정원 여행: 큰 단계 4곳(씨앗→새싹→봉오리→꽃밭) → 고른 곳의 꽃밭 → 글자 팻말 -->
   <nav class="trip-map" aria-label="정원 여행 지도"><ol id="zones" class="zones"></ol></nav>
@@ -184,13 +184,13 @@
       </div>
       <button class="plank-btn toggle" id="model-btn" aria-pressed="true"><span class="sw"></span><span id="model-btn-txt">모델링 켜짐</span></button>
       <button class="plank-btn" id="clear-btn"><img src="public/img/garden/eraser.webp" alt="" width="44" height="30">지우기</button>
-      <a class="sheet-link" id="sheet-link" href="sheet.html" target="_blank" rel="noopener">🖨 종이 활동지</a>
+      <a class="sheet-link" id="sheet-link" href="sheet.html" target="_blank" rel="noopener"><img class="btn-ic" src="public/img/garden/sheet.webp" alt="">종이 활동지</a>
     </div>
 
     <div class="stage-pad">
       <ol class="level" id="level" aria-live="polite"></ol>
       <p class="lv-txt" id="lv-txt"></p>
-      <div class="beat-heart" id="beat-heart" aria-hidden="true">♥</div>
+      <div class="beat-heart" id="beat-heart" aria-hidden="true"><img src="public/img/garden/heart.webp" alt=""></div>
       <hangul-writer id="writer" device="finger" auto-submit="0" size="440" resizable muted></hangul-writer>
       <div class="prep-pad" id="prep-pad" hidden><canvas id="prep-canvas" aria-label="선 그리기 칸"></canvas></div>
       <button class="go-next" id="go-next" hidden><span class="done3" aria-hidden="true"><i></i><i></i><i></i></span><span id="go-next-txt">다음으로</span> →</button>
