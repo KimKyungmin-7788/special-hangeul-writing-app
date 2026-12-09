@@ -518,6 +518,33 @@ function fadeGuide(to) {
   });
 }
 
+// ---------- 연필 선: 학생이 그은 선을 흑연 결이 보이는 연필 선으로 그린다 ----------
+// 알갱이 무늬는 한 번만 만들어 고정한다(긋는 동안 매번 다시 그려도 결이 떨리지 않게)
+const GRAIN = (() => {
+  const g = document.createElement('canvas'); g.width = g.height = 96;
+  const x = g.getContext('2d'), d = x.createImageData(96, 96);
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < d.data.length; i += 4) { const v = rnd(); d.data[i] = 78; d.data[i + 1] = 72; d.data[i + 2] = 68; d.data[i + 3] = v < 0.15 ? 90 : 160 + v * 70; }
+  x.putImageData(d, 0, 0); return g;
+})();
+// pts: 픽셀 좌표, w: 굵기(픽셀). 빠르게 그은 곳은 조금 가늘고, 가장자리는 옅게 번진다
+function pencilLine(c, pts, w) {
+  if (!pts.length) return;
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+  for (const p of pts.slice(1)) c.lineTo(p.x, p.y);
+  if (pts.length === 1) c.lineTo(pts[0].x + 0.5, pts[0].y);
+  c.globalAlpha = 0.28; c.strokeStyle = '#6b645e'; c.lineWidth = w * 1.08; c.stroke();
+  c.globalAlpha = 1; c.strokeStyle = c.createPattern(GRAIN, 'repeat');
+  if (pts.length === 1) { c.lineWidth = w; c.stroke(); c.restore(); return; }
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], d = Math.hypot(b.x - a.x, b.y - a.y);
+    c.lineWidth = w * (1 - Math.min(0.28, d / (w * 5)));
+    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+  }
+  c.restore();
+}
+
 // 0~1 좌표 획을 캔버스에 그린다(이름표·점수 카드)
 const padImg = new Image(); padImg.src = `${IMG}pad.webp`;
 function drawStrokes(canvas, strokes, guide) {
@@ -526,14 +553,8 @@ function drawStrokes(canvas, strokes, guide) {
   const c = canvas.getContext('2d');
   c.setTransform(size * dpr, 0, 0, size * dpr, 0, 0);
   if (guide && padImg.complete && padImg.naturalWidth) c.drawImage(padImg, 0, 0, 1, 1); // 점수 카드: 흙밭 바탕 그대로
-  c.strokeStyle = '#5b4331'; c.lineWidth = guide ? 0.04 : 0.06; c.lineCap = 'round'; c.lineJoin = 'round';
-  for (const st of strokes) {
-    if (!st.length) continue;
-    c.beginPath(); c.moveTo(st[0].x, st[0].y);
-    for (const p of st.slice(1)) c.lineTo(p.x, p.y);
-    if (st.length === 1) c.lineTo(st[0].x + 0.001, st[0].y);
-    c.stroke();
-  }
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const st of strokes) pencilLine(c, st.map((p) => ({ x: p.x * size, y: p.y * size })), size * (guide ? 0.04 : 0.06));
 }
 
 // ---------- 왼쪽 획순 모델링: 획마다 차례로 그려지고 반복 ----------
@@ -666,6 +687,17 @@ function startBeat() {
   if (!ink || !ink.length) return;
   for (let i = 0; i < BEATS; i++) beatTimers.push(setTimeout(() => pulse(i === BEATS - 1), BEAT_DELAY + i * 1000));
   beatTimers.push(setTimeout(() => { cancelBeat(); submitNow(); }, BEAT_DELAY + BEATS * 1000));
+}
+// 엔진 쓰기 칸의 학생 획도 연필 선으로: 엔진이 획을 그리는 함수에서 학생 획(굵기 0.035)만 바꿔 그린다(엔진 파일은 그대로)
+if (typeof writer._line === 'function') {
+  const engineLine = writer._line;
+  writer._line = function (points, color, width) {
+    if (width !== 0.035 || !points.length) return engineLine.call(this, points, color, width);
+    const c = this._ctx, dpr = window.devicePixelRatio || 1, size = this._el.pad.clientWidth || 440;
+    c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pencilLine(c, points.map((p) => ({ x: p.x * size, y: p.y * size })), size * 0.026);
+    c.restore();
+  };
 }
 writer.addEventListener('pointerdown', (e) => { audio(); cancelBeat(); if (e.composedPath()[0]?.tagName === 'CANVAS') pencil.down(e.clientX, e.clientY, e.timeStamp); });
 writer.addEventListener('pointermove', (e) => pencil.move(e.clientX, e.clientY, e.timeStamp));
@@ -924,14 +956,7 @@ function paintSheet(c, w, h, item, step, strokes) {
     const put = (img, p, z) => { if (img.complete && img.naturalWidth) { const k = (2 * r * z) / img.naturalHeight; c.drawImage(img, X(p) - (img.naturalWidth * k) / 2, Y(p) - r * z, img.naturalWidth * k, 2 * r * z); } };
     for (const s of target) { put(seedImg, s.pts[0], 0.8); if (!s.closed) put(flowerImg, s.pts[s.pts.length - 1], 1.15); }
   }
-  c.strokeStyle = '#5b4331'; c.lineWidth = Math.max(4, h * 0.024);
-  for (const st of strokes) {
-    if (!st.length) continue;
-    c.beginPath(); c.moveTo(X(st[0]), Y(st[0]));
-    for (const p of st.slice(1)) c.lineTo(X(p), Y(p));
-    if (st.length === 1) c.lineTo(X(st[0]) + 0.5, Y(st[0]));
-    c.stroke();
-  }
+  for (const st of strokes) pencilLine(c, st.map((p) => ({ x: X(p), y: Y(p) })), Math.max(4, h * 0.024));
 }
 const pad = (() => {
   const el = $('prep-pad'), cv = $('prep-canvas'), c = cv.getContext('2d');
