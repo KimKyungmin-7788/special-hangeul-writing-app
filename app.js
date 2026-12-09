@@ -114,6 +114,7 @@ const stake = (ch, cls = '', tag = 'li', attrs = '', sd = lv(ch) >= 3 ? done3 : 
 const pStake = (it, cls = '', tag = 'li', attrs = '') => stake(shapeSvg(it), cls, tag, attrs, pst(it.id).cleared >= 4 ? done3 : seeds(pst(it.id).cleared, 4));
 
 function show(id) {
+  if (id !== 'write') hush(); // 글자 화면은 여는 함수가 먼저 말을 건다
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
   window.scrollTo(0, 0);
   model.run(id === 'write');
@@ -136,16 +137,31 @@ function tone(type, f0, f1, at, dur, vol) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
 }
+// 성공 효과음: 일레븐랩스로 만든 소리(public/audio/sfx/). 파일이 없거나 아직 못 받았으면 아래 합성음으로
+const SFX_FILES = { chime: 'chime', sparkle: 'bloom', levelUp: 'levelup', fanfare: 'fanfare' };
+const SFX_VOL = { chime: 0.6, sparkle: 1, levelUp: 0.6, fanfare: 0.55 }; // 파일마다 크기가 달라 맞춘다
+const sfxBuf = {};
+for (const [k, f] of Object.entries(SFX_FILES)) {
+  fetch(`public/audio/sfx/${f}.m4a`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) sfxBuf[k] = b; }).catch(() => {});
+}
+function sample(k, vol = SFX_VOL[k]) {
+  const a = audio(), v = sfxBuf[k];
+  if (!a || !v) return false;
+  const go = (buf) => { const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol; s.buffer = buf; s.connect(g).connect(a.destination); s.start(); };
+  if (v instanceof AudioBuffer) go(v);
+  else a.decodeAudioData(v.slice(0)).then((d) => { sfxBuf[k] = d; go(d); }).catch(() => { delete sfxBuf[k]; });
+  return true;
+}
 const sfx = {
   // 낮은 '쿵': 작은 스피커에서도 들리게 배음을 섞는다(엔진 데모와 같은 소리)
   heart(s = 1) { tone('sine', 95, 42, 0, 0.2, 0.8 * s); tone('triangle', 190, 84, 0, 0.2, 0.28 * s); },
   tick(p) { tone('square', 900 + p * 900, 900 + p * 900, 0, 0.035, 0.035); },
-  chime() { [1047, 1319, 1568, 2093].forEach((f, i) => { tone('sine', f, f, i * 0.08, 0.5, 0.22); tone('triangle', f * 2, f * 2, i * 0.08, 0.25, 0.04); }); },
-  sparkle() { for (let i = 0; i < 6; i++) { const f = 2400 + Math.random() * 1800; tone('sine', f, f, 0.05 + i * 0.05, 0.18, 0.06); } },
+  chime() { if (sample('chime')) return; [1047, 1319, 1568, 2093].forEach((f, i) => { tone('sine', f, f, i * 0.08, 0.5, 0.22); tone('triangle', f * 2, f * 2, i * 0.08, 0.25, 0.04); }); },
+  sparkle() { if (sample('sparkle')) return; for (let i = 0; i < 6; i++) { const f = 2400 + Math.random() * 1800; tone('sine', f, f, 0.05 + i * 0.05, 0.18, 0.06); } },
   plop() { tone('sine', 620, 240, 0, 0.18, 0.35); },
   ok() { tone('sine', 660, 660, 0, 0.18, 0.18); tone('sine', 880, 880, 0.1, 0.25, 0.16); },
-  levelUp() { [784, 988, 1175].forEach((f, i) => tone('triangle', f, f, i * 0.09, 0.28, 0.16)); },
-  fanfare() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => { tone('triangle', f, f, i * 0.11, 0.4, 0.2); tone('sine', f * 2, f * 2, i * 0.11, 0.3, 0.06); }); },
+  levelUp() { if (sample('levelUp')) return; [784, 988, 1175].forEach((f, i) => tone('triangle', f, f, i * 0.09, 0.28, 0.16)); },
+  fanfare() { if (sample('fanfare')) return; [523, 659, 784, 1047, 784, 1047].forEach((f, i) => { tone('triangle', f, f, i * 0.11, 0.4, 0.2); tone('sine', f * 2, f * 2, i * 0.11, 0.3, 0.06); }); },
 };
 // 연필 소리: 일레븐랩스로 미리 만든 연필 긋는 소리(public/audio/pencil.mp3)를 이어 붙여 돌리고,
 // 펜이 움직이는 빠르기만큼 키운다. 멈추면 조용해지고, 떼면 끝난다
@@ -376,6 +392,7 @@ function openWrite(stage, idx) {
   renderNext();
   buddy(null);
   say(complete(ch) ? `<b>${ch}</b> 완성! 더 연습해도 좋아요` : `<b>${ch}</b>를 손가락으로 따라 써 봐요!`);
+  speak(ch, complete(ch) ? '완성! 더 연습해도 좋아요.' : '손가락으로 따라 써 봐요!');
   writer.char = ch; // 바꾸면 칸이 비워진다
   applyGuide(LEVELS[level()]);
   model.set(ch);
@@ -397,6 +414,7 @@ function openPrep(b, i) {
   renderNext();
   buddy(null);
   say(pDone(it.id) ? `<b>${it.name}</b> 완성! 더 연습해도 좋아요` : `씨앗에서 꽃까지 이어 그려요! <b>${it.name}</b>`);
+  speak(...(pDone(it.id) ? [it.name, '완성! 더 연습해도 좋아요.'] : ['씨앗에서 꽃까지 이어 그려요!', it.name]));
   pad.set(it);
   model.setShape(it);
   show('write');
@@ -477,12 +495,20 @@ function makeChip(x) {
 // 문장 → 파일 표는 index.json. 표에 없는 문장(엔진이 새 문장을 만들면)은 소리 없이 글로만 보인다
 let fbMap = {};
 fetch('public/audio/fb/index.json').then((r) => (r.ok ? r.json() : {})).then((m) => { fbMap = m; }).catch(() => {});
+// 앱 문장·글자 이름·모양 이름도 같은 표에 있다. voice(이름, 문장…)는 조각을 차례로 이어 들려준다
 const fbVoice = new Audio();
-function speak(text) {
-  const f = text && fbMap[text];
-  if (!f) return;
-  fbVoice.pause(); fbVoice.src = `public/audio/fb/${f}`; fbVoice.play().catch(() => {});
+let vq = [];
+function playNext() {
+  const f = vq.shift(); if (!f) return;
+  fbVoice.src = `public/audio/fb/${f}`; fbVoice.play().catch(() => { vq = []; });
 }
+fbVoice.addEventListener('ended', playNext);
+function voice(...parts) { // 지금 말이 끝나면 이어서
+  vq.push(...parts.map((p) => p && fbMap[p]).filter(Boolean));
+  if (fbVoice.paused || fbVoice.ended) playNext();
+}
+function hush() { vq = []; fbVoice.pause(); }
+function speak(...parts) { hush(); voice(...parts); } // 하던 말을 끊고 새로
 function say(html) {
   const b = $('bubble');
   b.innerHTML = html;
@@ -816,6 +842,7 @@ async function flyToShelf(card, pad, entry, top) {
 async function levelUp(next) {
   await banner(LV_IMG[next], `${next + 1}단계로! <small>안내선이 더 옅어져요</small>`, async () => {
     say(`좋아요! 이제 <b>${next + 1}단계</b> · ${LEVELS[next].name}`);
+    voice('좋아요! 이제', `${next + 1}단계`, LEVELS[next].name);
     await fadeGuide(LEVELS[next]);
   });
 }
@@ -823,6 +850,7 @@ async function levelUp(next) {
 async function stepUp(next) {
   await banner(P_IMG[next - 1], `${next}걸음으로! <small>${P_STEPS[next - 1]}</small>`, async () => {
     say(`좋아요! 이제 <b>${next}걸음</b> · ${P_STEPS[next - 1]}`);
+    voice('좋아요! 이제', `${next}걸음`, P_STEPS[next - 1]);
     pad.redraw();
     await wait(400);
   });
@@ -858,6 +886,7 @@ async function celebrateLetter({ mark, name, tile: ti, what, left, unit }) {
   const r = m.getBoundingClientRect();
   setTimeout(() => burst({ x: r.left + r.width / 2, y: r.top + r.height / 2 }, 56), 200);
   say(`<b>${name}</b> 꽃이 활짝! ${what} 모두 해냈어요 <img class="say-ic" src="${IMG}lv-flower.webp" alt="">`);
+  voice(name, '꽃이 활짝! 모두 해냈어요!');
   await wait(850);
 
   // 오늘 배울 글자 줄의 그 글자 칸으로
@@ -873,6 +902,7 @@ async function celebrateLetter({ mark, name, tile: ti, what, left, unit }) {
   sfx.sparkle(); burst({ x: tr.left + tr.width / 2, y: tr.top + tr.height / 2 }, 18);
   const [ro, reul] = unit === '모양' ? ['으로', '을'] : ['로', '를'];
   say(left ? `<b>${name}</b> 완성! 남은 ${unit} <b>${left}개</b>. 다음 ${unit}${ro} 가요 →` : `이 꽃밭의 ${unit}${reul} <b>모두 완성</b>했어요!`);
+  voice(!left ? '이 꽃밭을 모두 완성했어요!' : unit === '모양' ? '완성! 다음 모양으로 가요.' : '완성! 다음 글자로 가요.');
 }
 
 function countUp(el, to) {
@@ -1088,6 +1118,7 @@ async function judgePrep(it, step, o, strokes) {
   } else if (move === 'down') {
     pad.redraw(); renderLevel(true);
     say(`괜찮아요! <b>${P_STEPS[s.step - 1]}</b>에서 한 번 더 연습해요`);
+    voice('괜찮아요! 한 걸음 쉬운 데서 한 번 더 연습해요.');
   } else {
     renderLevel(false);
     speak(sayFor(it, o)); // 엔진 피드백(별 3개면 칭찬)
@@ -1123,6 +1154,7 @@ function openCheckItem() {
   renderLevel(false);
   buddy(null);
   say(x.it ? `<b>${x.it.name}</b>, 점선을 따라 씨앗에서 꽃까지 그려 봐요` : `<b>${x.ch}</b>, 칠판을 보고 옅은 선을 따라 써 봐요`);
+  speak(x.it ? x.it.name : x.ch, x.it ? '점선을 따라 씨앗에서 꽃까지 그려 봐요.' : '칠판을 보고 옅은 선을 따라 써 봐요.');
   show('write');
 }
 function endCheck() {
@@ -1166,15 +1198,15 @@ async function judgeCheck(r) {
   card.remove();
   renderToday();
   const c = { x: tr.left + tr.width / 2, y: tr.top + tr.height / 2 };
-  if (r.pass) { sfx.sparkle(); burst(c, 16); buddy('hop', 'celebrate'); say(`잘 썼어요! 꽃이 폈어요 <img class="say-ic" src="${IMG}lv-flower.webp" alt="">`); }
-  else if (retry) { puff(c); buddy('sway', 'think'); say('괜찮아요, 실수일 수 있어요! <b>한 번 더</b> 써 볼까요?'); }
-  else { puff(c); buddy('sway', 'think'); say('좋아요, 고마워요!'); }
+  if (r.pass) { sfx.sparkle(); burst(c, 16); buddy('hop', 'celebrate'); say(`잘 썼어요! 꽃이 폈어요 <img class="say-ic" src="${IMG}lv-flower.webp" alt="">`); speak('잘 썼어요! 꽃이 폈어요.'); }
+  else if (retry) { puff(c); buddy('sway', 'think'); say('괜찮아요, 실수일 수 있어요! <b>한 번 더</b> 써 볼까요?'); speak('괜찮아요, 실수일 수 있어요! 한 번 더 써 볼까요?'); }
+  else { puff(c); buddy('sway', 'think'); say('좋아요, 고마워요!'); speak('좋아요, 고마워요!'); }
   await wait(700);
   if (!check) return; // 그사이 지도로 나갔으면 멈춘다
   const x = check.items[check.i];
   if (retry) { // 같은 문제를 그대로 다시 연다(넘기는 몸짓 없이), 기회가 한 번 남았다고 알려 준다
     check.tries[check.i] = 1; openCheckItem();
-    say(`괜찮아요! <b>한 번 더</b> 써 봐요 · ${x.it ? `<b>${x.it.name}</b>` : `<b>${x.ch}</b>`}`); return;
+    say(`괜찮아요! <b>한 번 더</b> 써 봐요 · ${x.it ? `<b>${x.it.name}</b>` : `<b>${x.ch}</b>`}`); speak('괜찮아요! 한 번 더 써 봐요.', x.it ? x.it.name : x.ch); return;
   }
   if (!r.pass) return finishPlace(x.lvl);
   if (check.i === check.items.length - 1) return finishPlace(BIG.length);
@@ -1205,6 +1237,7 @@ $('next-btn').onclick = () => {
   if (!ok) { // 다 마쳐야 다음으로
     b.classList.remove('wiggle'); void b.offsetWidth; b.classList.add('wiggle');
     say(mode === 'prep' ? `걸음마다 <b>${TOP}점</b>을 넘어 4걸음을 마치면 문이 열려요!` : `<b>${level() + 1}단계</b>에서 ${TOP}점을 넘어 꽃을 피우면 문이 열려요!`);
+    speak(mode === 'prep' ? '걸음마다 90점을 넘어 4걸음을 마치면 문이 열려요!' : '이 단계에서 90점을 넘어 꽃을 피우면 문이 열려요!');
     return;
   }
   advance();
@@ -1217,7 +1250,7 @@ $('level').addEventListener('click', (e) => {
   cancelBeat();
   prep[it.id] = { ...s, step: n, hist: [] }; store.set(PREP_KEY, prep);
   pad.clear(); renderLevel(true);
-  say(`<b>${n}걸음</b> · ${P_STEPS[n - 1]}`);
+  say(`<b>${n}걸음</b> · ${P_STEPS[n - 1]}`); speak(`${n}걸음`, P_STEPS[n - 1]);
 });
 
 // 다음 글자로: 아직 완성 안 한 다음 글자로 화면이 옆으로 스르르 넘어간다. 다 완성했으면 단계 완료 화면
@@ -1228,7 +1261,7 @@ async function advance() {
   for (let k = 1; k <= n; k++) { const i = (cur.idx + k) % n; if (!complete(st.chars[i])) { next = i; break; } }
   if (next < 0 && cur.idx < n - 1) next = cur.idx + 1; // 모두 완성했어도 뒤 글자를 다시 보러 가는 경우
   if (next >= 0) {
-    await slideTo(() => { openWrite(cur.stage, next); say(`이번엔 <b>${st.chars[next]}</b>! 따라 써 봐요`); });
+    await slideTo(() => { openWrite(cur.stage, next); say(`이번엔 <b>${st.chars[next]}</b>! 따라 써 봐요`); speak('이번엔', st.chars[next], '따라 써 봐요!'); });
     return;
   }
   if (stageDone(cur.stage)) stageClear(cur.stage);
@@ -1248,7 +1281,7 @@ async function advancePrep() {
   for (let k = 1; k <= n; k++) { const i = (pcur.idx + k) % n; if (!pDone(bd.items[i].id)) { next = i; break; } }
   if (next < 0 && pcur.idx < n - 1) next = pcur.idx + 1;
   if (next >= 0) {
-    await slideTo(() => { openPrep(pcur.bed, next); say(`이번엔 <b>${bd.items[next].name}</b>! 씨앗에서 꽃까지 그려요`); });
+    await slideTo(() => { openPrep(pcur.bed, next); say(`이번엔 <b>${bd.items[next].name}</b>! 씨앗에서 꽃까지 그려요`); speak('이번엔', bd.items[next].name, '씨앗에서 꽃까지 그려요!'); });
     return;
   }
   if (bd.items.every((it) => pDone(it.id))) bedClear(pcur.bed);
@@ -1263,7 +1296,7 @@ function showClear(title, letters, sub, go = null) {
   if (go) { $('clear-go-txt').textContent = go.label; $('clear-go').onclick = go.run; }
   $('clear-home').classList.toggle('quiet', !!go && !go.only);
   show('clear');
-  if (go) speak(sub); // 병아리가 갈 곳을 읽어 준다
+  speak(go ? sub : '꽃밭이 활짝 피었어요!'); // 병아리가 갈 곳을 읽어 준다
   sfx.fanfare();
   const r = document.querySelector('.clear-card').getBoundingClientRect();
   setTimeout(() => burst({ x: r.left + r.width / 2, y: r.top + 110 }, 60), 120);
