@@ -1019,6 +1019,8 @@ function openCheckItem() {
   cancelBeat();
   const x = check.items[check.i];
   $('write').classList.add('checking');
+  $('write').classList.toggle('placing', check.kind === 'place');
+  $('sheet-link').href = x.it ? `sheet.html?p=${x.it.id}` : `sheet.html?ch=${encodeURIComponent(x.ch)}`;
   $('go-next').hidden = true;
   // 아무 도움이 없으면 너무 어려워서, 칠판 획순과 옅은 도움을 함께 보여 준다(글자는 2단계 옅은 안내선, 글자 이전 단계는 점선)
   if (x.it) { setMode('prep'); pad.set(x.it, CHECK_STEP); model.setShape(x.it); }
@@ -1032,7 +1034,7 @@ function openCheckItem() {
 }
 function endCheck() {
   check = null;
-  $('write').classList.remove('checking');
+  $('write').classList.remove('checking', 'placing');
   cancelBeat();
 }
 // 점수 도장을 보여 주고, 카드가 위쪽 팻말 자리로 쏙 들어간다. 통과하면 꽃 팻말

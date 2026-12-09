@@ -10,7 +10,7 @@
 ## 폴더 지도
 - `index.html` 화면(랜딩·동의·지도·쓰기·완료, 쓰기 화면은 글자와 글자 이전 단계가 함께 씀), `app.js` 동작, `app.css` 모양
 - `privacy.html`·`terms.html` 방침·약관(`/privacy`·`/terms`), `og.png` 링크 미리보기, `vercel.json` 보안 헤더(CSP)
-- `sheet.html`·`sheet.js`·`sheet.css` 펜으로 쓰는 A4 종이 활동지(`?ch=ㄱ` 글자, `?p=05` 모양). 쓰기 화면의 '종이 활동지'가 지금 글자·모양으로 새 탭에 연다. 저장·전송 없음
+- `sheet.html`·`sheet.js`·`sheet.css` 펜으로 쓰는 A4 종이 활동지(`?ch=ㄱ` 글자, `?p=05` 모양). 쓰기 화면의 '종이 활동지'가 지금 글자·모양으로 새 탭에 연다(처음 실력 보기 중에만 숨김), 지도 화면에도 단추가 있다. 저장·전송 없음
 - `public/img/garden/` 그림 에셋, `public/fonts/` 학교안심 둥근미소
 - `design/` 컨셉 시안과 에셋 기록 — 그림을 고치거나 새로 넣을 때 `design/garden-assets.md`를 먼저 읽는다
 

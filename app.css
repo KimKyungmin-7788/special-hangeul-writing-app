@@ -162,7 +162,7 @@ button.stake:active { transform: scale(.92); }
 .plank-btn:active { transform: translateY(3px) scale(.97); }
 /* 이 글자·모양의 A4 종이 활동지(새 탭) */
 .sheet-link { align-self: center; padding: 6px 14px; font-size: 15px; white-space: nowrap; font-weight: 600; color: var(--bark); text-decoration: none; background: var(--cream); border: 2px dashed rgba(185, 128, 60, .55); border-radius: 999px; }
-.write.checking .sheet-link { display: none; }
+.write.placing .sheet-link { display: none; } /* 처음 실력 보기 중에만 숨김(꽃밭 과제 중엔 보임) */
 .plank-btn img { width: 44px; height: auto; }
 .toggle .sw { position: relative; flex: none; width: 50px; height: 30px; border-radius: 15px; background: #d9c7a4; box-shadow: inset 0 2px 3px rgba(125, 85, 50, .35); transition: background .2s; }
 .toggle .sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--cream);
@@ -454,6 +454,7 @@ button.next-up:active { transform: scale(.96); }
 .share-chip b { color: var(--leaf-d); }
 .home-chip { display: inline-flex; align-items: center; gap: 6px; }
 .home-chip img { width: 24px; height: 24px; }
+a.share-chip { text-decoration: none; }
 
 /* ---------- 자료로 써도 될지 묻기 ---------- */
 .consent { display: grid; place-items: center; min-height: 100dvh; }
