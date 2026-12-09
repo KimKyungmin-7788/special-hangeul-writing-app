@@ -396,6 +396,7 @@ function renderNext() {
   $('next-txt').textContent = ok ? (last ? '꽃밭 마치기 →' : mode === 'prep' ? '다음 모양 →' : '다음 글자 →') : '꽃이 피면 열려요';
   // 다 마치면 쓰기 칸 아래에 큰 '다음으로' 단추(정원 문은 눈에 잘 안 띄어서)
   $('go-next').hidden = !ok || !!check;
+  $('sheet-link').href = mode === 'prep' ? `sheet.html?p=${pItem().id}` : `sheet.html?ch=${encodeURIComponent(curChar())}`;
   $('go-next-txt').textContent = last ? '꽃밭 마치기' : mode === 'prep' ? '다음 모양으로' : '다음 글자로';
 }
 function renderShelves() {

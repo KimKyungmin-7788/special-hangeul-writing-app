@@ -160,6 +160,9 @@ button.stake:active { transform: scale(.92); }
 .plank-btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 8px 18px 10px; font-size: 19px; font-weight: 600; color: var(--bark);
   transition: transform .08s; }
 .plank-btn:active { transform: translateY(3px) scale(.97); }
+/* 이 글자·모양의 A4 종이 활동지(새 탭) */
+.sheet-link { align-self: center; padding: 6px 14px; font-size: 15px; white-space: nowrap; font-weight: 600; color: var(--bark); text-decoration: none; background: var(--cream); border: 2px dashed rgba(185, 128, 60, .55); border-radius: 999px; }
+.write.checking .sheet-link { display: none; }
 .plank-btn img { width: 44px; height: auto; }
 .toggle .sw { position: relative; flex: none; width: 50px; height: 30px; border-radius: 15px; background: #d9c7a4; box-shadow: inset 0 2px 3px rgba(125, 85, 50, .35); transition: background .2s; }
 .toggle .sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--cream);
@@ -485,7 +488,8 @@ button.next-up:active { transform: scale(.96); }
 @media (max-width: 920px) {
   .write { padding: 8px 10px 10px; }
   .write-body { position: relative; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; align-items: center;
-    grid-template-areas: "slate lvl lvl chick" "slate txt txt chick" "slate bub bub chick" "pad pad pad pad" "model clear can gate"; }
+    grid-template-areas: "slate lvl lvl chick" "slate txt txt chick" "slate bub bub chick" "pad pad pad pad" "model clear can gate" "sheet sheet sheet sheet"; }
+  .sheet-link { grid-area: sheet; justify-self: center; }
   .side, .side.right, .stage-pad, .buddy { display: contents; }
   .slate { grid-area: slate; width: 100%; max-width: 150px; justify-self: center; }
   .level { grid-area: lvl; justify-self: center; height: auto; }
@@ -645,3 +649,4 @@ button.next-up:active { transform: scale(.96); }
   .go-next { font-size: 15px; padding: 5px 12px 6px; gap: 6px; margin-bottom: 4px; border-width: 2px; }
   .go-next .done3 i { width: 13px; height: 13px; }
 }
+@media (orientation: landscape) and (max-height: 520px) { .sheet-link { padding: 3px 8px; font-size: 12px; } }

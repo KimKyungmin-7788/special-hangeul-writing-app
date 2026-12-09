@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>활동지 · 두근두근 한글쓰기</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="sheet.css">
+</head>
+<body>
+<!-- 펜으로 쓰는 A4 활동지: 글자 하나 또는 모양 하나가 한 장. 아무것도 저장하거나 보내지 않고 인쇄만 한다 -->
+<div class="tools">
+  <label>활동지 <select id="pick" aria-label="활동지 고르기"></select></label>
+  <button id="print-btn">인쇄 · PDF로 저장</button>
+  <span class="tip">인쇄 창에서 대상을 'PDF로 저장'으로 고르면 PDF 파일이 돼요</span>
+</div>
+<main class="page" id="page">
+  <header class="sh-head">
+    <div class="brand"><img src="public/img/garden/mascot-cheer.webp" alt="" width="44" height="44">두근두근 한글쓰기 · 글씨 정원 활동지</div>
+    <div class="who">날짜 <i></i> 이름 <i></i></div>
+  </header>
+  <section id="body"></section>
+  <footer class="sh-foot"><span id="foot-txt">다 쓰면 선생님께 보여 주세요</span><span class="check" aria-label="확인 별 세 개">★ ★ ★</span></footer>
+</main>
+<script type="module" src="sheet.js"></script>
+</body>
+</html>

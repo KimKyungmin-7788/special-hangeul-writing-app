@@ -1,0 +1,62 @@
+@font-face {
+  font-family: '학교안심 둥근미소';
+  src: url('public/fonts/Hakgyoansim%20Dunggeunmiso%20OTF%20R.otf') format('opentype');
+  font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: '학교안심 둥근미소';
+  src: url('public/fonts/Hakgyoansim%20Dunggeunmiso%20OTF%20B.otf') format('opentype');
+  font-weight: 600; font-display: swap;
+}
+/* A4 세로, 여백 12mm → 쓸 수 있는 넓이 186mm × 273mm */
+@page { size: A4; margin: 12mm; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: '학교안심 둥근미소', sans-serif; color: #4a3a2c; background: #e9e4da; }
+.tools { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; background: #fff8ea; border-bottom: 2px solid #e2cfa8; font-size: 16px; }
+.tools select, .tools button { font: inherit; padding: 6px 12px; border-radius: 10px; border: 2px solid #c9a46e; background: #fff; color: inherit; }
+.tools button { background: #5f8c4b; border-color: #5f8c4b; color: #fff; font-weight: 600; cursor: pointer; }
+.tools .tip { font-size: 13px; color: #8a7560; }
+
+.page { width: 186mm; min-height: 273mm; margin: 16px auto; padding: 0; background: #fff; display: flex; flex-direction: column; gap: 4mm; }
+@media screen { .page { padding: 12mm; width: 210mm; min-height: 297mm; box-shadow: 0 6px 24px rgba(0, 0, 0, .15); } }
+@media print {
+  body { background: #fff; }
+  .tools { display: none; }
+  .page { margin: 0; box-shadow: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+.sh-head { display: flex; align-items: center; justify-content: space-between; gap: 4mm; padding-bottom: 2.5mm; border-bottom: .6mm solid #d9c4a0; }
+.brand { display: flex; align-items: center; gap: 2mm; font-size: 11pt; font-weight: 600; color: #8a6a45; }
+.brand img { width: 11mm; height: auto; }
+.who { display: flex; align-items: flex-end; gap: 2mm; font-size: 11pt; }
+.who i { display: inline-block; width: 30mm; border-bottom: .3mm solid #9d8466; }
+
+#body { display: flex; flex-direction: column; gap: 3.5mm; }
+/* 제목 줄: 본보기 + 이름 + 쓰는 법 */
+.intro { display: grid; grid-template-columns: auto 1fr; gap: 6mm; align-items: center; }
+.intro .model { border: .5mm solid #d9c4a0; border-radius: 3mm; background: #fffdf7; }
+.intro .model .box { display: block; border: 0; background: none; }
+.intro h1 { margin: 0 0 2mm; font-size: 24pt; font-weight: 600; }
+.intro h1 small { margin-left: 2mm; font-size: 13pt; font-weight: 400; color: #8a7560; }
+.intro p { margin: 0; font-size: 12pt; line-height: 1.55; }
+.intro p b { color: #c2574f; }
+
+/* 연습 줄 */
+.row { display: flex; flex-direction: column; gap: 1.5mm; }
+.row h2 { margin: 0; display: flex; align-items: center; gap: 2mm; font-size: 12pt; font-weight: 600; }
+.row h2 .no { display: inline-grid; place-items: center; width: 6mm; height: 6mm; border-radius: 50%; background: #f4d7a8; font-size: 10pt; }
+.row h2 small { font-size: 10pt; font-weight: 400; color: #8a7560; }
+.boxes { display: flex; justify-content: space-between; }
+.box { border: .4mm solid #cdb48d; border-radius: 1.5mm; background: #fff; }
+
+/* 모양 활동지: 왼쪽 설명, 오른쪽 활동 칸 */
+.prow { display: grid; grid-template-columns: 1fr auto; gap: 5mm; align-items: center; }
+.prow .say { display: flex; flex-direction: column; gap: 1.5mm; }
+.prow .say h2 { margin: 0; display: flex; align-items: center; gap: 2mm; font-size: 13pt; font-weight: 600; }
+.prow .say h2 .no { display: inline-grid; place-items: center; width: 7mm; height: 7mm; border-radius: 50%; background: #f4d7a8; font-size: 11pt; }
+.prow .say p { margin: 0; font-size: 10.5pt; line-height: 1.5; color: #6b5641; }
+.prow .box { justify-self: end; }
+
+.sh-foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding-top: 2.5mm; border-top: .6mm solid #d9c4a0; font-size: 11pt; color: #8a7560; }
+.sh-foot .check { font-size: 18pt; letter-spacing: 2mm; color: #e9d29a; }
