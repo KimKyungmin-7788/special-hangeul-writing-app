@@ -1,6 +1,7 @@
 // 두근두근 한글쓰기 — 쓰기 칸과 채점은 배포된 엔진의 <hangul-writer>가 맡고,
 // 두근두근·점수 연출·3단계 안내선·선반·글자 완성은 이 앱이 정한다. 기록은 이 기기 브라우저(localStorage)에만 남는다.
 import { getTemplate } from 'https://hangeul-one.vercel.app/stable/engine.js';
+import { speechKo } from 'https://hangeul-one.vercel.app/stable/feedback-ko.js';
 // 글자 이전 단계(쓰기 준비) 21종: 모양 데이터와 채점은 엔진의 prewrite.js를 주소로 불러온다(복사하지 않음)
 import { ITEMS as P_ITEMS, AREAS as P_AREAS, SHEET_W, PREP_VERSION, parsePath, resample, keyPoints, observe, sayFor, stepTol, obsCodes } from 'https://hangeul-one.vercel.app/stable/prewrite.js';
 
@@ -474,6 +475,16 @@ function makeChip(x) {
   requestAnimationFrame(() => drawStrokes(d.querySelector('canvas'), x.strokes, false));
   return d;
 }
+// 피드백 목소리: 엔진이 고른 문장을 일레븐랩스로 미리 만든 파일(public/audio/fb/)로 들려준다.
+// 문장 → 파일 표는 index.json. 표에 없는 문장(엔진이 새 문장을 만들면)은 소리 없이 글로만 보인다
+let fbMap = {};
+fetch('public/audio/fb/index.json').then((r) => (r.ok ? r.json() : {})).then((m) => { fbMap = m; }).catch(() => {});
+const fbVoice = new Audio();
+function speak(text) {
+  const f = text && fbMap[text];
+  if (!f) return;
+  fbVoice.pause(); fbVoice.src = `public/audio/fb/${f}`; fbVoice.play().catch(() => {});
+}
 function say(html) {
   const b = $('bubble');
   b.innerHTML = html;
@@ -712,10 +723,12 @@ async function judge({ result, feedback, attempt }, ch, L) {
   if (!top) {
     sfx.plop(); puff(c); buddy('sway', 'think');
     say(`<b>${score}점</b> · 새싹이 자랐어요. ${(feedback && feedback[0]) || '한 번 더 써 볼까요?'}`);
+    speak(speechKo(result) || (feedback && feedback[0]));
     return;
   }
   bloomAt(c);
   renderToday();
+  speak(feedback && feedback[0]); // 잘 썼을 때 엔진 칭찬
 
   // 5) 단계 올림 또는 글자 완성
   if (L === 2 && before < 3) {
@@ -1056,6 +1069,7 @@ async function judgePrep(it, step, o, strokes) {
     say(`괜찮아요! <b>${P_STEPS[s.step - 1]}</b>에서 한 번 더 연습해요`);
   } else {
     renderLevel(false);
+    speak(sayFor(it, o)); // 엔진 피드백(별 3개면 칭찬)
     if (!top) say(sayFor(it, o));
     else if (s.cleared >= 4 && s.step === 4) say(`꽃이 피었어요 <img class="say-ic" src="${IMG}lv-flower.webp" alt="">`);
     else say(`꽃 <b>${got}개</b>! ${MASTER.need}개를 모으면 다음 걸음이에요`);
