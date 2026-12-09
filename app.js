@@ -143,31 +143,85 @@ function renderMap() {
   cancelBeat();
   $('total-done').textContent = Object.values(done).filter((n) => n >= 3).length;
   renderShareChip();
-  const pb = $('prep-beds');
-  pb.innerHTML = '';
-  P_BEDS.forEach((bd, b) => { // 글자 이전 단계 꽃밭은 잠그지 않는다(학생에 따라 건너뛰거나 함께 해도 됨)
-    const li = document.createElement('li'), n = bd.items.filter((it) => pDone(it.id)).length;
-    li.className = 'bed prep';
-    li.innerHTML = `<h3><img src="${IMG}${n === bd.items.length ? 'lv-flower' : n ? 'lv-sprout' : 'lv-seed'}.webp" alt="">${bd.name}</h3><div class="bed-soil"></div>`;
-    li.querySelector('.bed-soil').innerHTML = bd.items.map((it, i) =>
-      pStake(it, pDone(it.id) ? 'done' : '', 'button', `data-i="${i}" aria-label="${it.name} 그리기, 4걸음 중 ${pst(it.id).cleared}걸음 마침"`)).join('');
-    li.querySelectorAll('button.stake').forEach((btn) => { btn.onclick = () => startPrep(b, +btn.dataset.i); });
-    pb.append(li);
-  });
-  const ol = $('stages');
+  renderZones();
+  show('map');
+}
+
+// 정원 여행: 큰 단계 4곳. 0은 글자 이전 단계(잠그지 않음), 1~3은 BIG의 글자 꽃밭 두 곳씩
+const ZONES = [
+  { sub: '글자를 쓰기 전에 선과 모양을 그려요', img: 'zone-1' },
+  { sub: 'ㄱ부터 ㅎ까지, 자음 14개를 써요', img: 'zone-2' },
+  { sub: 'ㅏ부터 ㅣ까지, 모음 10개를 써요', img: 'zone-3' },
+  { sub: '자음에 ㅏ를 붙인 글자 14개를 써요', img: 'zone-4' },
+];
+let zoneSel = null; // 고른 곳(null이면 지금 할 곳)
+const zoneOpen = (z) => z === 0 || unlocked(BIG[z].stages[0]);
+const zoneProg = (z) => z === 0
+  ? [P_ITEMS.filter((it) => pDone(it.id)).length, P_ITEMS.length]
+  : BIG[z].stages.reduce(([d, t], s) => [d + STAGES[s].chars.filter(complete).length, t + STAGES[s].chars.length], [0, 0]);
+// 다음에 쓸 것: 그곳에서 아직 꽃이 안 핀 첫 모양·글자
+function zoneNext(z) {
+  if (z === 0) {
+    for (let b = 0; b < P_BEDS.length; b++) { const i = P_BEDS[b].items.findIndex((it) => !pDone(it.id)); if (i >= 0) return { b, i, it: P_BEDS[b].items[i] }; }
+    return null;
+  }
+  for (const s of BIG[z].stages) { if (!unlocked(s)) return null; const i = STAGES[s].chars.findIndex((c) => !complete(c)); if (i >= 0) return { s, i, ch: STAGES[s].chars[i] }; }
+  return null;
+}
+// 지금 할 곳: 실력 보기에서 시작한 곳부터, 열려 있고 아직 다 안 핀 첫 곳
+function zoneNow() {
+  const from = place ? place.level : 0;
+  for (let z = from; z < ZONES.length; z++) if (zoneOpen(z) && zoneNext(z)) return z;
+  for (let z = 0; z < from; z++) if (zoneNext(z)) return z;
+  return ZONES.length - 1;
+}
+function renderZones() {
+  const now = zoneNow(), sel = zoneSel ?? now;
+  $('zones').innerHTML = ZONES.map((zn, z) => {
+    const [d, t] = zoneProg(z), open = zoneOpen(z), full = d === t;
+    const cls = [z === sel && 'sel', z === now && 'now', !open && 'locked', full && 'full'].filter(Boolean).join(' ');
+    return `<li class="${cls}"><button data-z="${z}" aria-pressed="${z === sel}" aria-label="${z + 1}. ${BIG[z].name}, ${t}개 중 ${d}개 꽃 핌${open ? '' : ', 잠김'}${z === now ? ', 지금 할 곳' : ''}">
+      ${z === now ? '<span class="z-here"><img src="' + IMG + 'mascot-cheer.webp" alt="">지금 여기</span>' : ''}
+      <img class="z-img" src="${IMG}${zn.img}.webp" alt="">
+      <span class="z-name"><i>${z + 1}</i>${BIG[z].name}</span>
+      <span class="z-count">${open ? `${full ? '<img src="' + IMG + 'lv-flower.webp" alt="">' : ''}${d} / ${t}` : '<img src="' + IMG + 'gate-locked.webp" alt="">잠김'}</span></button></li>`;
+  }).join('');
+  $('zones').querySelectorAll('button').forEach((b) => { b.onclick = () => { zoneSel = +b.dataset.z; renderZones(); }; });
+  renderZone(sel, now);
+}
+function renderZone(z, now) {
+  const [d, t] = zoneProg(z), nx = zoneNext(z), open = zoneOpen(z);
+  $('zone-title').innerHTML = `<i>${z + 1}</i>${BIG[z].name}`;
+  $('zone-sub').textContent = ZONES[z].sub;
+  $('zone-bar').style.width = `${(d / t) * 100}%`;
+  $('zone-count').textContent = `${t}개 중 ${d}개 꽃 핌`;
+  const nu = $('next-up');
+  nu.hidden = !open || !nx;
+  if (nx) {
+    const label = z === 0 ? `${nx.it.name} 그리기` : `${nx.ch} 쓰기`;
+    nu.innerHTML = `<span class="nu-stake">${z === 0 ? pStake(nx.it, 'now', 'span') : stake(nx.ch, 'now', 'span')}</span><span class="nu-txt"><small>${z === now ? '이어서 하기' : '여기서 하기'}</small>${label}</span><b>▶</b>`;
+    nu.onclick = () => (z === 0 ? startPrep(nx.b, nx.i) : startWrite(nx.s, nx.i));
+  }
+  const ol = $('zone-beds');
   ol.innerHTML = '';
-  STAGES.forEach((st, s) => {
+  const beds = z === 0 ? P_BEDS.map((bd, b) => ({ name: bd.name, b, items: bd.items }))
+    : BIG[z].stages.map((s) => ({ name: STAGES[s].name, s, items: STAGES[s].chars }));
+  beds.forEach((bd, k) => {
     const li = document.createElement('li');
-    const open = unlocked(s), n = st.chars.filter(complete).length;
-    li.className = 'bed' + (open ? '' : ' locked');
-    li.innerHTML = `<h3><img src="${IMG}${n === st.chars.length ? 'lv-flower' : n ? 'lv-sprout' : 'lv-seed'}.webp" alt="">${s + 1}. ${st.name}</h3><div class="bed-soil"></div>`;
-    li.querySelector('.bed-soil').innerHTML = st.chars.map((ch, i) =>
-      stake(ch, complete(ch) ? 'done' : '', 'button', `data-i="${i}" aria-label="${ch} 쓰기, 3단계 중 ${lv(ch)}단계 마침"`)).join('');
-    li.querySelectorAll('button.stake').forEach((b) => { b.onclick = () => startWrite(s, +b.dataset.i); });
-    if (!open) li.insertAdjacentHTML('beforeend', `<div class="bed-lock"><div><img src="${IMG}gate-locked.webp" alt="">${s}번 꽃밭을 모두 피우면 열려요</div></div>`);
+    const isP = z === 0, ok = isP || unlocked(bd.s);
+    const n = bd.items.filter((it) => (isP ? pDone(it.id) : complete(it))).length;
+    li.className = 'bed' + (isP ? ' prep' : '') + (ok ? '' : ' locked') + (n === bd.items.length ? ' full' : '');
+    li.innerHTML = `<h3><i class="bed-no">${k + 1}</i>${bd.name}<span class="bed-count"><img src="${IMG}${n === bd.items.length ? 'lv-flower' : n ? 'lv-sprout' : 'lv-seed'}.webp" alt="">${n}/${bd.items.length}</span></h3><div class="bed-soil"></div>`;
+    li.querySelector('.bed-soil').innerHTML = bd.items.map((it, i) => {
+      const isNext = nx && (isP ? nx.b === bd.b && nx.i === i : nx.s === bd.s && nx.i === i);
+      return isP
+        ? pStake(it, pDone(it.id) ? 'done' : isNext ? 'next' : '', 'button', `data-i="${i}" aria-label="${it.name} 그리기, 4걸음 중 ${pst(it.id).cleared}걸음 마침"`)
+        : stake(it, complete(it) ? 'done' : isNext ? 'next' : '', 'button', `data-i="${i}" aria-label="${it} 쓰기, 3단계 중 ${lv(it)}단계 마침"`);
+    }).join('');
+    li.querySelectorAll('button.stake').forEach((btn) => { btn.onclick = () => (isP ? startPrep(bd.b, +btn.dataset.i) : startWrite(bd.s, +btn.dataset.i)); });
+    if (!ok) li.insertAdjacentHTML('beforeend', `<div class="bed-lock"><div><img src="${IMG}gate-locked.webp" alt="">${bd.s}번 꽃밭을 모두 피우면 열려요</div></div>`);
     ol.append(li);
   });
-  show('map');
 }
 
 // ---------- 쓰기 화면 ----------

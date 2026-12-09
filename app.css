@@ -188,9 +188,46 @@ hangul-writer.beat.last, .prep-pad.beat.last { animation: beat-last .5s ease-out
 .judge .stars.big img { width: 60px; }
 .stake .ch svg { width: 90%; height: auto; color: var(--bark); }
 .medal .m-char svg { width: 94%; height: auto; }
-.map-group { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 6px 6px 10px; font-size: 22px; color: var(--bark); }
-.map-group small { font-size: 15px; font-weight: 400; color: var(--ink-soft); }
-#prep-beds { margin-bottom: 22px; }
+/* 정원 여행: 큰 단계 4곳을 오솔길로 잇는다 → 고른 곳 하나만 아래에 펼친다 */
+.zones { position: relative; list-style: none; margin: 0 0 10px; padding: 34px 0 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.zones::before { content: ''; position: absolute; left: 12%; right: 12%; top: 110px; border-top: 6px dotted rgba(185, 128, 60, .45); }
+.zones li { position: relative; display: grid; }
+.zones button { position: relative; display: grid; justify-items: center; gap: 4px; padding: 6px 4px 10px; border-radius: 26px; border: 3px solid transparent;
+  transition: transform .25s var(--spring), background .2s; }
+.zones .z-img { height: 120px; width: auto; max-width: 96%; object-fit: contain; object-position: bottom; filter: drop-shadow(0 6px 6px rgba(125, 85, 50, .18)); }
+.zones .z-name { display: inline-flex; align-items: center; gap: 6px; font-size: 21px; font-weight: 600; color: var(--bark); white-space: nowrap; }
+.zones .z-name i, .zone-head h2 i, .bed-no { display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; border-radius: 50%; font-style: normal; font-size: .8em;
+  color: var(--cream); background: var(--wood-d); }
+.zones .z-count { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; color: var(--ink-soft); }
+.zones .z-count img { width: 20px; height: auto; }
+.zones li.sel button { background: rgba(255, 248, 234, .92); border-color: var(--wood); box-shadow: 0 5px 0 var(--wood-d); transform: translateY(-4px); }
+.zones li.locked .z-img { filter: grayscale(.85) brightness(1.08); opacity: .55; }
+.zones li.locked .z-name { color: var(--ink-soft); }
+.zones li.full .z-count { color: var(--leaf-d); font-weight: 600; }
+.zones .z-here { position: absolute; top: -34px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 2px; padding: 2px 10px 2px 2px; z-index: 1;
+  font-size: 14px; font-weight: 600; color: var(--cream); background: var(--petal-d); border-radius: 999px; white-space: nowrap; animation: bob 2.8s ease-in-out infinite; }
+.zones .z-here img { width: 30px; height: auto; }
+button.next-up { display: flex; align-items: center; gap: 14px; margin: 8px auto 18px; padding: 8px 34px 10px 18px; font-size: 26px; font-weight: 600; color: var(--bark);
+  border-style: solid; border-width: 0; border-image: url('public/img/garden/plank.webp') 0 64 fill / 0 34px / 0 stretch; animation: invite 1.8s ease-in-out infinite; }
+button.next-up[hidden] { display: none; }
+.next-up .nu-stake .stake { display: block; width: 62px; transform: none; animation: none; }
+.next-up .nu-stake .stake .ch { font-size: 22px; }
+.next-up .nu-txt { display: grid; text-align: left; line-height: 1.15; }
+.next-up small { font-size: 15px; color: var(--ink); }
+.next-up b { font-size: 22px; color: var(--leaf-d); }
+button.next-up:active { transform: scale(.96); }
+.zone { padding: 16px 18px 20px; border-radius: 32px; background: rgba(255, 248, 234, .72); border: 3px solid rgba(185, 128, 60, .3); }
+.zone-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 14px; margin: 0 6px 14px; }
+.zone-head h2 { grid-row: span 2; display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 30px; color: var(--bark); }
+.zone-head p { margin: 0; font-size: 16px; color: var(--ink-soft); }
+.zone-bar { grid-column: 2; height: 12px; border-radius: 999px; background: rgba(185, 128, 60, .18); overflow: hidden; }
+.zone-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--leaf), var(--leaf-d)); transition: width .6s var(--spring); }
+.zone-head b { grid-column: 3; grid-row: 1 / span 2; font-size: 17px; color: var(--leaf-d); white-space: nowrap; }
+.bed h3 .bed-no { font-size: 15px; }
+.bed h3 .bed-count { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; font-size: 16px; color: var(--ink-soft); }
+.bed h3 .bed-count img { width: 22px; }
+.bed.full .bed-soil { border-style: solid; border-color: rgba(95, 140, 75, .45); background: linear-gradient(180deg, rgba(240, 250, 228, .9), rgba(220, 238, 200, .85)); }
+.stake.next { background-image: url('public/img/garden/stake-now.webp'); animation: invite 1.8s ease-in-out infinite; }
 /* 실력 보기·꽃밭 과제: 칠판 획순은 그대로 보이고, 단계 표지·선반·문만 감춘다(자리는 그대로 두어 화면이 흔들리지 않게) */
 .write.checking .level, .write.checking #next-btn, .write.checking .shelf { visibility: hidden; }
 #clear-go { margin-bottom: 8px; }
@@ -283,7 +320,9 @@ hangul-writer.beat.last, .prep-pad.beat.last { animation: beat-last .5s ease-out
 .intro-slide h2 { margin: 14px 0 10px; font-size: 32px; color: var(--bark); }
 .intro-slide p { margin: 0; font-size: 21px; line-height: 1.6; color: var(--ink); word-break: keep-all; }
 .intro-slide b { color: var(--petal-d); }
-.i-chick { width: 170px; height: auto; animation: bob 2.8s ease-in-out infinite; }
+.i-chick { width: auto; height: 190px; animation: bob 2.8s ease-in-out infinite; }
+.i-pair { display: flex; align-items: flex-end; gap: 18px; }
+.i-pair .i-chick { height: 170px; }
 .i-row { display: flex; align-items: flex-end; gap: 12px; min-height: 150px; }
 .i-row img { height: 96px; width: auto; }
 .i-row img.i-seed { height: 58px; align-self: center; }
@@ -301,12 +340,12 @@ hangul-writer.beat.last, .prep-pad.beat.last { animation: beat-last .5s ease-out
   .intro-card { margin-top: 4vh; padding-top: 34px; }
   .intro-slide { padding: 6px 18px 0; min-height: 330px; }
   .intro-slide h2 { font-size: 25px; } .intro-slide p { font-size: 17px; }
-  .i-chick { width: 130px; } .i-row img { height: 66px; } .i-row img.i-seed { height: 40px; } .i-row { min-height: 110px; gap: 6px; } .i-arrow { font-size: 24px; }
+  .i-chick { width: auto; height: 140px; } .i-pair { gap: 8px; } .i-pair .i-chick { height: 110px; } .i-row img { height: 66px; } .i-row img.i-seed { height: 40px; } .i-row { min-height: 110px; gap: 6px; } .i-arrow { font-size: 24px; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .intro-card { margin-top: 2vh; padding: 14px 0 12px; }
   .intro-slide { min-height: 0; } .intro-slide h2 { font-size: 22px; margin: 6px 0 4px; } .intro-slide p { font-size: 16px; }
-  .i-chick { width: 80px; } .i-row { min-height: 0; } .i-row img { height: 56px; } .i-row img.i-seed { height: 36px; }
+  .i-chick { width: auto; height: 90px; } .i-pair .i-chick { height: 80px; } .i-row { min-height: 0; } .i-row img { height: 56px; } .i-row img.i-seed { height: 36px; }
   .intro-dots { margin: 8px 0; } .intro-prev { width: 46px; height: 46px; font-size: 28px; } .intro-nav .l-start { font-size: 20px; padding: 10px 30px 12px; }
 }
 .clear-card { position: relative; margin: 14vh auto 0; max-width: 580px; text-align: center; padding: 26px 24px 30px; border-radius: 34px;
@@ -547,4 +586,19 @@ hangul-writer.beat.last, .prep-pad.beat.last { animation: beat-last .5s ease-out
   .l-stage { margin-top: 56px; }
   .l-bub { left: 100px; top: -52px; translate: -50% 0; }
   .l-bub::after { right: 50%; top: auto; bottom: -10px; margin: 0 -8px 0 0; border: 8px solid transparent; border-top-color: #fff; border-bottom: 0; }
+}
+
+/* 정원 여행 지도: 작은 화면 */
+@media (max-width: 600px) {
+  .zones { gap: 2px; padding-top: 30px; } .zones::before { top: 66px; }
+  .zones .z-img { height: 64px; } .zones .z-name { font-size: 15px; gap: 3px; } .zones .z-count { font-size: 12px; }
+  .zones .z-here { font-size: 11px; top: -28px; } .zones .z-here img { width: 22px; }
+  .zones button { padding: 4px 0 8px; border-radius: 18px; }
+  button.next-up { font-size: 20px; padding: 6px 26px 8px 12px; gap: 10px; } .next-up .nu-stake .stake { width: 50px; }
+  .zone { padding: 12px 8px 14px; border-radius: 24px; }
+  .zone-head { grid-template-columns: 1fr auto; } .zone-head h2 { grid-row: auto; font-size: 24px; } .zone-head p { grid-column: 1 / -1; font-size: 14px; }
+  .zone-bar { grid-column: 1; } .zone-head b { grid-column: 2; grid-row: 1; font-size: 14px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .zones .z-img { height: 60px; } .zones::before { top: 66px; }
 }

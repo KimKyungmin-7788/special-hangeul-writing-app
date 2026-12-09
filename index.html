@@ -140,10 +140,18 @@
     <button class="share-chip" id="place-btn">처음 실력 보기</button>
     <button class="share-chip" id="intro-btn">정원 소개</button>
   </div>
-  <h2 class="map-group"><span>글자 이전 단계</span><small>글자를 쓰기 전에 선을 그려요</small></h2>
-  <ol id="prep-beds" class="beds"></ol>
-  <h2 class="map-group"><span>글자 꽃밭</span><small>자음·모음, 가나다를 따라 써요</small></h2>
-  <ol id="stages" class="beds"></ol>
+  <!-- 정원 여행: 큰 단계 4곳(씨앗→새싹→봉오리→꽃밭) → 고른 곳의 꽃밭 → 글자 팻말 -->
+  <nav class="trip-map" aria-label="정원 여행 지도"><ol id="zones" class="zones"></ol></nav>
+  <button class="next-up" id="next-up"></button>
+  <section class="zone" id="zone" aria-labelledby="zone-title">
+    <header class="zone-head">
+      <h2 id="zone-title"></h2>
+      <p id="zone-sub"></p>
+      <div class="zone-bar" aria-hidden="true"><i id="zone-bar"></i></div>
+      <b id="zone-count"></b>
+    </header>
+    <ol id="zone-beds" class="beds"></ol>
+  </section>
 </main>
 
 <!-- 쓰기 화면 -->
@@ -215,22 +223,22 @@
     <button class="intro-skip" id="intro-skip">건너뛰기</button>
     <div class="intro-track" id="intro-track">
       <article class="intro-slide">
-        <img class="i-chick" src="public/img/garden/mascot-think.webp" alt="" width="200" height="204">
+        <img class="i-chick" src="public/img/garden/intro-comfort.webp" alt="" width="420" height="575">
         <h2 id="intro-title">글씨 쓰기, 조금 어렵지요?</h2>
         <p>손이 마음대로 안 움직이고, 선이 삐뚤빼뚤해지기도 해요.<br><b>괜찮아요.</b> 누구나 처음엔 그래요.</p>
       </article>
       <article class="intro-slide">
-        <div class="i-row"><img class="i-seed" src="public/img/garden/seed.webp" alt="" width="70" height="73"><span class="i-arrow">→</span><img src="public/img/garden/sprout.webp" alt="" width="60" height="78"><span class="i-arrow">→</span><img src="public/img/garden/pot.webp" alt="" width="62" height="78"></div>
+        <div class="i-pair"><img class="i-chick" src="public/img/garden/intro-grow.webp" alt="" width="420" height="467"><div class="i-row"><img class="i-seed" src="public/img/garden/seed.webp" alt="" width="70" height="73"><span class="i-arrow">→</span><img src="public/img/garden/sprout.webp" alt="" width="60" height="78"><span class="i-arrow">→</span><img src="public/img/garden/pot.webp" alt="" width="62" height="78"></div></div>
         <h2>글씨도 꽃처럼 자라요</h2>
         <p>병아리도 처음엔 작은 씨앗이었어요.<br>매일 조금씩 따라 쓰면 새싹이 되고, 꽃이 피어요.</p>
       </article>
       <article class="intro-slide">
-        <div class="i-row"><img src="public/img/garden/slate.webp" alt="" width="110" height="117"><span class="i-arrow">+</span><img src="public/img/garden/pad.webp" alt="" width="110" height="110"></div>
+        <div class="i-pair"><img class="i-chick" src="public/img/garden/intro-ready.webp" alt="" width="420" height="600"><div class="i-row"><img src="public/img/garden/slate.webp" alt="" width="110" height="117"><span class="i-arrow">+</span><img src="public/img/garden/pad.webp" alt="" width="110" height="110"></div></div>
         <h2>먼저 지금 실력을 볼게요</h2>
         <p>여덟 개만 써 봐요. 칠판을 보고 옅은 선을 따라 쓰면 돼요.<br><b>시험이 아니에요.</b> 틀려도 괜찮아요.</p>
       </article>
       <article class="intro-slide">
-        <img class="i-chick" src="public/img/garden/mascot-cheer.webp" alt="" width="200" height="204">
+        <img class="i-chick" src="public/img/garden/intro-garden.webp" alt="" width="420" height="543">
         <h2>딱 맞는 꽃밭부터 시작해요</h2>
         <p>벌써 잘 쓰는 건 건너뛰고,<br>연습이 필요한 글자만 골라 줄게요.</p>
       </article>
