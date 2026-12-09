@@ -203,9 +203,6 @@ hangul-writer.beat.last, .prep-pad.beat.last { animation: beat-last .5s ease-out
   background: radial-gradient(ellipse at 50% 40%, #fdf4df, #f1dfba); box-shadow: inset 0 0 0 3px rgba(185, 128, 60, .3), 0 10px 18px rgba(125, 85, 50, .18); }
 .prep-pad canvas { display: block; width: 100%; height: 100%; touch-action: none; border-radius: 18px; }
 .level li[data-step] { cursor: pointer; }
-.lv-txt .tries { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: -2px; }
-.lv-txt .tries i { width: 15px; height: 17px; background: url('public/img/garden/lv-flower.webp') center / contain no-repeat; opacity: .22; filter: grayscale(1); }
-.lv-txt .tries i.on { opacity: 1; filter: none; }
 .judge .stars.big img { width: 60px; }
 .stake .ch svg { width: 90%; height: auto; color: var(--bark); }
 .medal .m-char svg { width: 94%; height: auto; }
@@ -318,9 +315,6 @@ button.next-up:active { transform: scale(.96); }
 @keyframes star-in { from { transform: scale(0) rotate(-160deg); } }
 .judge .word { font-size: clamp(22px, 3.4vw, 32px); font-weight: 600; color: var(--bark); text-shadow: 0 3px 0 #fff; animation: star-in .5s var(--spring) .3s both; }
 .judge .next { display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 600; color: var(--leaf-d); animation: star-in .5s var(--spring) .45s both; }
-.judge .goal { display: inline-flex; gap: 5px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 248, 234, .9); }
-.judge .goal i { width: 22px; height: 24px; background: url('public/img/garden/lv-flower.webp') center / contain no-repeat; opacity: .25; filter: grayscale(1); }
-.judge .goal i.on { opacity: 1; filter: none; }
 .judge .veil { position: absolute; inset: 0; background: rgba(255, 248, 234, .6); animation: fade .2s both; }
 @keyframes fade { from { opacity: 0; } }
 

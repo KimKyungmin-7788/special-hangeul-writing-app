@@ -33,14 +33,14 @@ const SUPABASE_URL = 'https://pbpkoumwdjjciayxpbti.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Al-2MssElYz-dnvHv9XUvg_wQCvleWp';
 const isGrade = (g) => /^(중-[1-3]|고-[1-3]|전-[1-3])$/.test(g); // 만 14세 이상만 받으므로 초등은 없음
 const isWriter = (w) => /^앱-(중-[1-3]|고-[1-3]|전-[1-3])-[0-9]{3,5}$/.test(w); // 번호는 서버가 학년마다 차례로 매긴다
-// 글자 이전 단계: 모양마다 4걸음. 걸음마다 숙달하면 다음 걸음으로, 4걸음을 마치면 그 모양에 꽃이 핀다
+// 글자 이전 단계: 모양마다 4걸음. 걸음마다 90점을 넘으면 다음 걸음으로, 4걸음을 마치면 그 모양에 꽃이 핀다
 const P_STEPS = ['흙길 안에서', '점선 따라', '점 잇기', '보고 그리기'];
 const P_IMG = ['lv-seed', 'lv-sprout', 'lv-flower', 'pot']; // 걸음 표지
 const P_BEDS = P_AREAS.map((a) => ({ ...a, items: P_ITEMS.filter((it) => it.area === a.key) }));
 const PREP_KEY = 'dugeun-hangeul-prep-v1'; // { 모양 id: { step 지금 걸음 1~4, cleared 마친 걸음 0~4, hist 지금 걸음의 별 기록 } }
-// 숙달 기준은 엔진 docs/prewrite.md와 같다(최근 5번 중 4번 별 3개면 다음 걸음, 별 1개가 3번 이어지면 한 걸음 뒤로).
+// 올림은 글자와 같이 90점 한 번(2026-12-09 운영자 결정, 엔진 docs/prewrite.md의 '5번 중 4번'보다 쉬움). 별 1개가 3번 이어지면 한 걸음 뒤로.
 // 엔진 stable에 stepDecision이 올라오면 그 함수로 바꾼다
-const MASTER = { window: 5, need: 4, failRun: 3 };
+const MASTER = { failRun: 3 };
 const PENCIL_VOL = 0.5; // 연필 소리 최대 크기(0~1)
 const MAGNET_R = 0.085; // 자석이 끌어당기는 거리(활동지 높이 = 1)
 // 처음 실력 보기: 큰 단계마다 대표 2개를 옅은 도움으로 써 보고, 막힌 단계부터 시작한다
@@ -433,11 +433,9 @@ function renderLevel(animate) {
   if (animate) { const el = $('level'); el.classList.remove('up'); void el.offsetWidth; el.classList.add('up'); }
 }
 function renderPrepLevel() {
-  const s = pst(pItem().id), recent = s.hist.slice(-MASTER.window);
+  const s = pst(pItem().id);
   $('level').innerHTML = P_STEPS.map((name, i) => `<li class="${i === s.step - 1 ? 'now' : i < s.cleared ? 'on' : ''}" style="background-image:url(${IMG}${P_IMG[i]}.webp)" data-step="${i + 1}" role="button" aria-label="${i + 1}걸음(${name})으로 가기"><b>${i + 1}</b></li>`).join('');
-  // 지금 걸음의 최근 5번: 별 3개면 꽃. 꽃 4개가 모이면 다음 걸음
-  const dots = recent.map((x) => `<i class="${x === 3 ? 'on' : ''}"></i>`).join('') + '<i></i>'.repeat(MASTER.window - recent.length);
-  $('lv-txt').innerHTML = `${s.step}걸음 · ${P_STEPS[s.step - 1]}<span class="tries" aria-label="최근 ${MASTER.window}번 중 꽃 ${recent.filter((x) => x === 3).length}개">${dots}</span>`;
+  $('lv-txt').textContent = `${s.step}걸음 · ${P_STEPS[s.step - 1]}`;
 }
 function renderLetterLevel() {
   const L = level(), ch = curChar();
@@ -1024,15 +1022,15 @@ function checkPrep() {
   }
   queue = queue.then(() => judgePrep(it, step, o, strokes)).catch((err) => console.error(err));
 }
-// 걸음 판정: 최근 5번 중 4번 꽃이면 올리고, 별 1개가 3번 이어지면 한 걸음 내린다
-function decide(hist) {
-  if (hist.slice(-MASTER.window).filter((x) => x === 3).length >= MASTER.need) return 'up';
+// 걸음 판정: 90점을 넘으면 올리고, 별 1개가 3번 이어지면 한 걸음 내린다
+function decide(hist, score) {
+  if (score >= TOP) return 'up';
   if (hist.length >= MASTER.failRun && hist.slice(-MASTER.failRun).every((x) => x === 1)) return 'down';
   return 'stay';
 }
 
 async function judgePrep(it, step, o, strokes) {
-  const top = o.stars === 3, rect = pad.el.getBoundingClientRect();
+  const top = o.score >= TOP, rect = pad.el.getBoundingClientRect();
   // 1) 그린 활동지가 카드로 떠오르며 점수와 꽃 도장
   const card = document.createElement('div');
   card.className = 'judge sheet' + (top ? '' : ' low');
@@ -1047,18 +1045,16 @@ async function judgePrep(it, step, o, strokes) {
   // 걸음 판정을 먼저 계산해 도장에 함께 보여 준다(점수·한마디·다음 걸음까지 모은 꽃)
   logDay(it.name, o.score);
   const s = { ...pst(it.id) }, wasDone = s.cleared >= 4;
-  let move = 'stay', got = 0;
+  let move = 'stay';
   if (s.step === step) {
     s.hist = [...s.hist, o.stars].slice(-10);
-    move = decide(s.hist);
+    move = decide(s.hist, o.score);
     if (move === 'down' && step === 1) move = 'stay';
-    got = s.hist.slice(-MASTER.window).filter((x) => x === 3).length;
     if (move === 'up') { s.cleared = Math.max(s.cleared, step); s.step = Math.min(4, step + 1); s.hist = []; }
     if (move === 'down') { s.step = step - 1; s.hist = []; }
   }
   const word = top ? '완벽해요!' : o.stars === 2 ? '거의 다 왔어요' : '한 번 더 해 봐요';
-  const goal = move === 'up' ? (step === 4 ? '모양 완성!' : '다음 걸음으로!')
-    : s.step === step && !(wasDone && step === 4) ? `<span class="goal">${[...Array(MASTER.need)].map((_, k) => `<i class="${k < got ? 'on' : ''}"></i>`).join('')}</span>` : '';
+  const goal = move === 'up' ? (step === 4 ? '모양 완성!' : '다음 걸음으로!') : s.step === step && !(wasDone && step === 4) ? `${TOP}점을 넘으면 다음 걸음` : '';
   card.insertAdjacentHTML('beforeend', `<div class="veil"></div><div class="stamp"><div class="num">0</div><div class="stars">${stars(o.stars)}</div><div class="word">${word}</div>${goal ? `<div class="next">${goal}</div>` : ''}</div>`);
   await countUp(card.querySelector('.num'), o.score);
   if (top) { sfx.chime(); buzz([30, 60, 30]); } else if (o.stars >= 2) sfx.ok(); else sfx.plop();
@@ -1097,7 +1093,7 @@ async function judgePrep(it, step, o, strokes) {
     speak(sayFor(it, o)); // 엔진 피드백(별 3개면 칭찬)
     if (!top) say(sayFor(it, o));
     else if (s.cleared >= 4 && s.step === 4) say(`꽃이 피었어요 <img class="say-ic" src="${IMG}lv-flower.webp" alt="">`);
-    else say(`꽃 <b>${got}개</b>! ${MASTER.need}개를 모으면 다음 걸음이에요`);
+    else say(`꽃이 피었어요 <img class="say-ic" src="${IMG}lv-flower.webp" alt="">`);
   }
   renderNext();
 }
@@ -1205,7 +1201,7 @@ $('next-btn').onclick = () => {
   const ok = mode === 'prep' ? pDone(pItem().id) : complete(curChar());
   if (!ok) { // 다 마쳐야 다음으로
     b.classList.remove('wiggle'); void b.offsetWidth; b.classList.add('wiggle');
-    say(mode === 'prep' ? `걸음마다 꽃 <b>${MASTER.need}개</b>를 모아 4걸음을 마치면 문이 열려요!` : `<b>${level() + 1}단계</b>에서 ${TOP}점을 넘어 꽃을 피우면 문이 열려요!`);
+    say(mode === 'prep' ? `걸음마다 <b>${TOP}점</b>을 넘어 4걸음을 마치면 문이 열려요!` : `<b>${level() + 1}단계</b>에서 ${TOP}점을 넘어 꽃을 피우면 문이 열려요!`);
     return;
   }
   advance();
