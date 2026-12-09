@@ -257,6 +257,18 @@ button.next-up:active { transform: scale(.96); }
   .write.checking .beat-heart { top: 60px; }
 }
 #clear-go { margin-bottom: 8px; }
+/* 실력 보기 끝: 갈 곳 하나만 크게 반짝, 정원 지도는 작은 글자 */
+#clear-go:not([hidden]) img { width: 120px; animation: go-nudge 1.6s ease-in-out infinite; }
+#clear-go span { white-space: nowrap; font-size: 24px; padding: 6px 22px; background: #fff3c9; border: 3px solid var(--wood); box-shadow: 0 4px 0 var(--wood-d); }
+#clear-home.quiet { margin-top: 10px; }
+#clear-home.quiet img { display: none; }
+#clear-home.quiet span { font-size: 16px; font-weight: 500; background: none; border: 0; text-decoration: underline; text-underline-offset: 4px; color: rgba(110, 75, 45, .75); }
+@media (max-width: 480px) { #clear-go:not([hidden]) img { width: 78px; } #clear-go span { font-size: 20px; padding: 5px 14px; } }
+@keyframes go-nudge { 50% { transform: translateY(-5px) rotate(-4deg); } }
+.clear-letters .stake.here { background-image: url('public/img/garden/stake-now.webp'); transform: scale(1.12); filter: drop-shadow(0 0 10px rgba(255, 214, 120, .95)); }
+.here-tag { position: absolute; left: 50%; top: 55%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 1px; white-space: nowrap;
+  font-size: 13px; line-height: 1; color: var(--bark); background: #fff3c9; border-radius: 999px; padding: 2px 7px 2px 2px; box-shadow: 0 1px 0 rgba(125, 85, 50, .35); }
+.here-tag img { width: 16px; height: 16px; object-fit: contain; }
 @keyframes beat { 18% { transform: scale(1.03); filter: drop-shadow(0 0 14px rgba(247, 168, 162, .7)); } 40% { transform: scale(.99); } }
 @keyframes beat-last { 18% { transform: scale(1.055); filter: drop-shadow(0 0 22px rgba(247, 168, 162, .85)); } 42% { transform: scale(.98); } }
 .beat-heart { position: absolute; z-index: 3; top: 92px; left: 50%; margin-left: -28px; width: 56px; height: 56px; display: grid; place-items: center;

@@ -1185,11 +1185,14 @@ function finishPlace(L) {
   const { items, res } = check;
   endCheck();
   place = { level: L, at: new Date().toISOString() }; store.set(PLACE_KEY, place);
-  const tried = items.slice(0, res.length).map((x, i) => stake(x.it ? shapeSvg(x.it) : x.ch, res[i] ? 'done' : '', 'li', `style="animation-delay:${i * 0.08}s"`, '')).join('');
-  const before = BIG.slice(1, L).map((b) => b.name).join('·');
-  if (L >= BIG.length) return showClear('끝까지 잘 써 줬어요!', tried, '벌써 모든 단계를 잘 써요! 글자 꽃밭을 모두 열어 두었어요.', { label: '정원 지도로', run: renderMap });
+  // 잘 쓴 것은 꽃 팻말로, 멈춘 자리는 '여기부터' 씨앗 표시로: 멈춘 곳이 곧 시작할 곳
+  const tried = items.slice(0, res.length).map((x, i) => {
+    const s = stake(x.it ? shapeSvg(x.it) : x.ch, res[i] ? 'done' : 'here', 'li', `style="animation-delay:${i * 0.08}s"`, res[i] ? undefined : '');
+    return res[i] ? s : s.replace(/<\/li>$/, `<b class="here-tag"><img src="${IMG}lv-seed.webp" alt="">여기부터</b></li>`);
+  }).join('');
+  if (L >= BIG.length) return showClear('끝까지 잘 써 줬어요!', tried, '벌써 모든 글자를 잘 써요! 정원 지도로 가 봐요.', { label: '정원 지도로', run: renderMap, only: true });
   const go = L === 0 ? () => startPrep(0, 0) : () => startWrite(BIG[L].stages[0], 0);
-  showClear('끝까지 잘 써 줬어요!', tried, `고마워요! ${BIG[L].name}부터 함께 꽃을 피워 봐요.${before ? ` ${before} 꽃밭도 열어 두었어요.` : ''}`, { label: `${BIG[L].name} 꽃밭으로`, run: go });
+  showClear('끝까지 잘 써 줬어요!', tried, `${BIG[L].name}부터 같이 연습해요!`, { label: `${BIG[L].name} 연습 시작`, run: go });
 }
 // ---------- 버튼 ----------
 $('model-btn').onclick = () => model.toggle();
@@ -1256,9 +1259,11 @@ function showClear(title, letters, sub, go = null) {
   $('clear-title').textContent = title;
   $('clear-letters').innerHTML = letters;
   $('clear-sub').textContent = sub;
-  $('clear-go').hidden = !go; // 실력 보기 결과: 시작할 꽃밭으로 바로 가는 단추
+  $('clear-go').hidden = !go || go.only; // 실력 보기 결과: 갈 곳 하나만 크게, 정원 지도는 작은 글자로
   if (go) { $('clear-go-txt').textContent = go.label; $('clear-go').onclick = go.run; }
+  $('clear-home').classList.toggle('quiet', !!go && !go.only);
   show('clear');
+  if (go) speak(sub); // 병아리가 갈 곳을 읽어 준다
   sfx.fanfare();
   const r = document.querySelector('.clear-card').getBoundingClientRect();
   setTimeout(() => burst({ x: r.left + r.width / 2, y: r.top + 110 }, 60), 120);
@@ -1439,3 +1444,5 @@ fetch(`${ENGINE}/version.json`, { cache: 'no-store' })
 // 처음 온 사람은 랜딩부터, 다녀간 사람은 정원 지도로
 if (!store.get(VISITED_KEY, false)) showLanding();
 else renderMap();
+
+
