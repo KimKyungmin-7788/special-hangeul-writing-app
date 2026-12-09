@@ -5,11 +5,11 @@
 ## 실행·확인
 - 로컬: `python3 tools/serve.py` → http://localhost:5190/ (`vercel.json`의 보안 헤더를 그대로 붙여 배포와 같은 조건)
 - 자동 테스트는 아직 없다. 화면을 바꾸면 1024×768, 768×1024, 375×812, 812×375에서 스크린샷으로 확인한다.
-- 아직 GitHub 원격 저장소가 없어 푸시·배포 전이다. 첫 배포 준비 때 `edu-app-launch` 스킬을 쓴다.
+- 배포: GitHub `KimKyungmin-7788/special-hangeul-writing-app`의 `main`에 올리면 Vercel이 https://writing-in-korean.vercel.app 에 배포한다.
 
 ## 폴더 지도
 - `index.html` 화면(랜딩·동의·지도·쓰기·완료, 쓰기 화면은 글자와 글자 이전 단계가 함께 씀), `app.js` 동작, `app.css` 모양
-- `privacy.html` 개인정보처리방침, `vercel.json` 보안 헤더(CSP)
+- `privacy.html`·`terms.html` 방침·약관(`/privacy`·`/terms`), `og.png` 링크 미리보기, `vercel.json` 보안 헤더(CSP)
 - `public/img/garden/` 그림 에셋, `public/fonts/` 학교안심 둥근미소
 - `design/` 컨셉 시안과 에셋 기록 — 그림을 고치거나 새로 넣을 때 `design/garden-assets.md`를 먼저 읽는다
 
