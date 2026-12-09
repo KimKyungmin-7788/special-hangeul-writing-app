@@ -684,7 +684,7 @@ function paintSheet(c, w, h, item, step, strokes) {
       for (const p of keyPoints(s)) { c.beginPath(); c.arc(X(p), Y(p), Math.max(4, h * 0.02), 0, 7); c.fill(); }
     }
   }
-  if (step < 4) { // 시작은 씨앗, 끝은 꽃(닫힌 모양은 씨앗만). 방향은 정답이 아니어서 어느 쪽에서 그어도 된다
+  { // 시작은 씨앗, 끝은 꽃(닫힌 모양은 씨앗만). 도움을 다 걷은 보고 그리기에서도 남긴다. 방향은 정답이 아니어서 어느 쪽에서 그어도 된다
     const r = Math.max(12, h * 0.075);
     const put = (img, p, z) => { if (img.complete && img.naturalWidth) { const k = (2 * r * z) / img.naturalHeight; c.drawImage(img, X(p) - (img.naturalWidth * k) / 2, Y(p) - r * z, img.naturalWidth * k, 2 * r * z); } };
     for (const s of target) { put(seedImg, s.pts[0], 0.8); if (!s.closed) put(flowerImg, s.pts[s.pts.length - 1], 1.15); }
