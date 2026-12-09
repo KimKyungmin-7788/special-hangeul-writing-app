@@ -841,8 +841,7 @@ async function flyToShelf(card, pad, entry, top) {
 
 async function levelUp(next) {
   await banner(LV_IMG[next], `${next + 1}단계로! <small>안내선이 더 옅어져요</small>`, async () => {
-    say(`좋아요! 이제 <b>${next + 1}단계</b> · ${LEVELS[next].name}`);
-    voice('좋아요! 이제', `${next + 1}단계`, LEVELS[next].name);
+    say(`좋아요! 이제 <b>${next + 1}단계</b> · ${LEVELS[next].name}`); // 글로만(목소리는 빼 달라는 요청)
     await fadeGuide(LEVELS[next]);
   });
 }
