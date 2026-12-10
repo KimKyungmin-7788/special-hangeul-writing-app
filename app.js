@@ -685,6 +685,23 @@ function pencilLine(c, pts, w) {
   c.restore();
 }
 
+// 다 쓴 획은 보이지 않는 도화지에 한 번만 연필 선으로 그려 두고, 다시 그릴 때는 그 도화지를 통째로 붙인다.
+// 펜을 움직일 때마다 칸 전체를 다시 그려도, 연필 선은 지금 긋는 획 하나만 새로 그려서 글자가 길어져도 느려지지 않는다
+const strokeCache = new WeakMap(); // 캔버스 → { key, refs, layer }
+function drawCached(c, list, paint) {
+  if (!list.length) return;
+  const cv = c.canvas, t = c.getTransform(), key = [cv.width, cv.height, t.a, t.d, t.e, t.f, ...list.map((s) => s.length)].join();
+  let e = strokeCache.get(cv);
+  if (!e || e.key !== key || e.refs.length !== list.length || e.refs.some((s, i) => s !== list[i])) {
+    const layer = (e && e.layer) || document.createElement('canvas');
+    layer.width = cv.width; layer.height = cv.height; // 크기를 다시 정하면 깨끗이 비워진다
+    const lc = layer.getContext('2d'); lc.setTransform(t);
+    for (const s of list) paint(lc, s);
+    e = { key, refs: list.slice(), layer }; strokeCache.set(cv, e);
+  }
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(e.layer, 0, 0); c.restore();
+}
+
 // 0~1 좌표 획을 캔버스에 그린다(이름표·점수 카드)
 const padImg = new Image(); padImg.src = `${IMG}pad.webp`;
 function drawStrokes(canvas, strokes, guide) {
@@ -841,8 +858,10 @@ if (typeof writer._line === 'function') {
   writer._line = function (points, color, width) {
     if (width !== 0.035 || !points.length) return engineLine.call(this, points, color, width);
     const c = this._ctx, dpr = window.devicePixelRatio || 1, size = this._el.pad.clientWidth || 440;
+    const done = Array.isArray(this._strokes) ? this._strokes : [], line = (ctx, s) => pencilLine(ctx, s.map((p) => ({ x: p.x * size, y: p.y * size })), size * 0.026);
     c.save(); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    pencilLine(c, points.map((p) => ({ x: p.x * size, y: p.y * size })), size * 0.026);
+    if (points === done[0]) drawCached(c, done, line); // 다 쓴 획은 첫 획 차례에 한꺼번에 붙이고
+    else if (!done.includes(points)) line(c, points); // 지금 긋는 획만 새로 그린다
     c.restore();
   };
 }
@@ -1107,7 +1126,9 @@ function paintSheet(c, w, h, item, step, strokes) {
     const put = (img, p, z) => { if (img.complete && img.naturalWidth) { const k = (2 * r * z) / img.naturalHeight; c.drawImage(img, X(p) - (img.naturalWidth * k) / 2, Y(p) - r * z, img.naturalWidth * k, 2 * r * z); } };
     for (const s of target) { put(seedImg, s.pts[0], 0.8); if (!s.closed) put(flowerImg, s.pts[s.pts.length - 1], 1.15); }
   }
-  for (const st of strokes) pencilLine(c, st.map((p) => ({ x: X(p), y: Y(p) })), Math.max(4, h * 0.024));
+  const line = (ctx, st) => pencilLine(ctx, st.map((p) => ({ x: X(p), y: Y(p) })), Math.max(4, h * 0.024));
+  drawCached(c, strokes.slice(0, -1), line); // 앞선 획은 한 번만 그려 둔 것을 붙이고
+  if (strokes.length) line(c, strokes[strokes.length - 1]); // 마지막(지금 긋는) 획만 새로 그린다
 }
 const pad = (() => {
   const el = $('prep-pad'), cv = $('prep-canvas'), c = cv.getContext('2d');
