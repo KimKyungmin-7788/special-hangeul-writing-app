@@ -820,3 +820,35 @@ a.share-chip { text-decoration: none; }
   .shop-items { grid-template-columns: repeat(2, 1fr); }
   .shop-head { flex-wrap: wrap; } .shop-ic { width: 64px; } .shop-head h2 { font-size: 22px; } .shop-wallet { font-size: 22px; }
 }
+
+/* 홈 띠: 지도 위. 인사·오늘 목표·이번 주 / 오른쪽에 가장 큰 이어서 하기 */
+.home-strip { display: flex; align-items: center; gap: 18px; margin: 10px 0 14px; padding: 14px 18px; background: rgba(255, 252, 244, .92);
+  border: 3px solid rgba(185, 128, 60, .28); border-radius: 26px; box-shadow: 0 4px 0 rgba(185, 128, 60, .18); }
+.hs-main { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.hs-greet { margin: 0; font-size: 19px; color: var(--bark); line-height: 1.35; }
+.hs-greet b { color: var(--petal-d); }
+.hs-goal { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink-soft); }
+.hs-goal-txt b { color: var(--bark); }
+.hs-bar { flex: 1; height: 14px; min-width: 60px; border-radius: 999px; background: #efe4d0; overflow: hidden; }
+.hs-bar i { display: block; height: 100%; border-radius: 999px; background: var(--leaf); transition: width .6s var(--spring); }
+.hs-count { font-size: 17px; color: var(--bark); white-space: nowrap; }
+.hs-count.done { color: var(--leaf-d); }
+.hs-week { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
+.hs-week li { display: grid; justify-items: center; gap: 2px; font-size: 12px; color: var(--ink-soft); }
+.hs-week li i { width: 18px; height: 18px; border-radius: 50%; border: 2px dashed rgba(185, 128, 60, .45); }
+.hs-week li.on i { border: 0; background: radial-gradient(circle at 35% 35%, #9fd8ff, #4aa3e0); }
+.hs-week li.today { color: var(--bark); font-weight: 700; }
+.hs-week li.today i { outline: 2px solid var(--petal); outline-offset: 2px; }
+.home-strip button.next-up { margin: 0; flex: none; }
+/* 오늘 다 했어요 */
+.dd-stats { list-style: none; margin: 6px 0 12px; padding: 0; display: flex; justify-content: center; gap: 12px; }
+.dd-stats li { display: grid; justify-items: center; min-width: 96px; padding: 8px 12px; background: #fff; border: 2px solid rgba(185, 128, 60, .2); border-radius: 16px; }
+.dd-stats b { font-size: 26px; color: var(--bark); } .dd-stats span { font-size: 13px; color: var(--ink-soft); }
+.hs-week.big { justify-content: center; margin-bottom: 14px; } .hs-week.big li i { width: 24px; height: 24px; }
+.dd-more { margin-top: 10px; padding: 8px 18px; font: inherit; font-size: 16px; color: var(--ink-soft); background: none; border: 2px dashed rgba(185, 128, 60, .45); border-radius: 999px; cursor: pointer; }
+@media (max-width: 700px) {
+  .home-strip { flex-direction: column; align-items: stretch; gap: 12px; padding: 12px 14px; }
+  .home-strip button.next-up { align-self: center; }
+  .hs-greet { font-size: 17px; }
+  .dd-stats { gap: 8px; } .dd-stats li { min-width: 0; padding: 6px 8px; } .dd-stats b { font-size: 21px; }
+}

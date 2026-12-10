@@ -77,9 +77,13 @@ let place = store.get(PLACE_KEY, null);
 let days = store.get(DAY_KEY, {});
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 // 한 번 쓸 때마다 오늘 기록에 더한다(점수가 있는 모든 쓰기: 글자·모양·실력 보기)
+// 오늘의 목표: 글씨 10번 쓰기(점수가 아니라 쓴 횟수라 누구나 채울 수 있다). 채운 순간 한 번 '오늘 다 했어요'
+const DAY_GOAL = 10;
+let goalHit = false;
 function logDay(name, score) {
   if (!name || !Number.isFinite(score)) return;
   const k = dayKey(), d = days[k] || { n: 0, sum: 0, top: 0, flowers: 0, items: {} };
+  if (d.n + 1 === DAY_GOAL && !check) goalHit = true;
   d.n += 1; d.sum += score; if (score >= 90) d.top += 1;
   // 글자·모양마다 그날 { n 쓴 횟수, f 첫 점수, l 마지막 점수, b 최고 점수 }. 예전 기록은 최고 점수 숫자 하나
   const it = dayItem(d.items[name]);
@@ -239,8 +243,51 @@ function renderMap() {
   $('total-done').textContent = flowerCount(); // 꽃 동전 = 핀 꽃(글자·모양) 수. 상점이 열리면 쓴 만큼 빼는 잔액으로 바꾼다
   renderShareChip();
   renderZones();
+  renderHome();
   show('map');
 }
+
+// ---------- 홈 띠와 '오늘 다 했어요' ----------
+const thisWeek = () => { // 월~일 날짜 키
+  const t = new Date(), mon = new Date(t); mon.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); return dayKey(d); });
+};
+const weekDots = (el) => {
+  const today = dayKey();
+  el.innerHTML = thisWeek().map((k, i) => `<li class="${days[k] && days[k].n ? 'on' : ''}${k === today ? ' today' : ''}"><i></i>${'월화수목금토일'[i]}</li>`).join('');
+};
+const lastName = (k) => { const ks = Object.keys(days[k].items || {}); return ks[ks.length - 1]; };
+function greeting() {
+  const keys = Object.keys(days).sort(), today = dayKey(), n = days[today] ? days[today].n : 0;
+  if (!keys.length) return '반가워요! 첫 글씨를 써서 정원을 시작해 봐요.';
+  if (n >= DAY_GOAL) return '오늘 목표를 다 했어요! 더 써도 좋아요.';
+  if (n > 0) return `좋아요, 오늘 <b>${n}번</b> 썼어요. <b>${DAY_GOAL - n}번</b>만 더 써 볼까요?`;
+  const last = keys[keys.length - 1], gap = Math.round((new Date(today) - new Date(last)) / 864e5), nm = lastName(last);
+  if (gap === 1) return nm ? `어제 <b>${nm}</b>까지 했지요? 이어서 해 봐요!` : '어제도 왔지요? 오늘도 이어서 해 봐요!';
+  return `<b>${gap}일</b> 만이에요! 보고 싶었어요. 같이 꽃을 피워 봐요.`;
+}
+function renderHome() {
+  const n = days[dayKey()] ? days[dayKey()].n : 0;
+  $('hs-greet').innerHTML = greeting();
+  $('hs-goal-n').textContent = DAY_GOAL;
+  $('hs-bar').style.width = `${Math.min(n / DAY_GOAL, 1) * 100}%`;
+  $('hs-count').textContent = n >= DAY_GOAL ? `${n}번 · 다 했어요` : `${n} / ${DAY_GOAL}`;
+  $('hs-count').classList.toggle('done', n >= DAY_GOAL);
+  weekDots($('hs-week'));
+}
+async function dayDoneIfHit() {
+  if (!goalHit || check) return;
+  goalHit = false;
+  await wait(700);
+  const d = days[dayKey()];
+  $('dd-stats').innerHTML = `<li><b>${d.n}번</b><span>오늘 쓴 글씨</span></li><li><b>${d.top}송이</b><span>90점 꽃</span></li><li><b>${Object.keys(d.items).length}개</b><span>연습한 글자·모양</span></li>`;
+  weekDots($('dd-week'));
+  cancelBeat(); show('day-done');
+  sfx.fanfare(); buzz([40, 80, 40, 80, 60]);
+  speak('오늘 목표를 다 했어요! 정말 잘했어요.');
+}
+$('dd-home').onclick = renderMap;
+$('dd-more').onclick = () => show('write');
 
 // 정원 여행: 큰 단계 4곳. 0은 글자 이전 단계(잠그지 않음), 1~3은 BIG의 글자 꽃밭 두 곳씩
 const ZONES = [
@@ -817,7 +864,7 @@ writer.addEventListener('hw-submit', (e) => {
     return;
   }
   const ch = curChar(), L = Math.min(penL ?? shownL, level()); penL = null;
-  queue = queue.then(() => judge(d, ch, L)).catch((err) => console.error(err));
+  queue = queue.then(() => judge(d, ch, L)).then(dayDoneIfHit).catch((err) => console.error(err));
 });
 
 async function judge({ result, feedback, attempt }, ch, L) {
@@ -1126,7 +1173,7 @@ function checkPrep() {
       .catch((err) => console.error(err));
     return;
   }
-  queue = queue.then(() => judgePrep(it, step, o, strokes)).catch((err) => console.error(err));
+  queue = queue.then(() => judgePrep(it, step, o, strokes)).then(dayDoneIfHit).catch((err) => console.error(err));
 }
 // 걸음 판정: 90점을 넘으면 올리고, 별 1개가 3번 이어지면 한 걸음 내린다
 function decide(hist, score) {

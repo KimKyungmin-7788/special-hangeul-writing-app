@@ -149,8 +149,20 @@
     <a class="share-chip" id="map-sheet" href="sheet.html" target="_blank" rel="noopener"><img class="btn-ic" src="public/img/garden/sheet.webp" alt="">종이 활동지</a>
   </div>
   <!-- 정원 여행: 큰 단계 4곳(씨앗→새싹→봉오리→꽃밭) → 고른 곳의 꽃밭 → 글자 팻말 -->
+  <!-- 홈 띠: 병아리 인사, 오늘의 목표 하나(글씨 10번), 이번 주 연습한 날, 가장 큰 이어서 하기 -->
+  <section class="home-strip" aria-label="오늘">
+    <div class="hs-main">
+      <p class="hs-greet" id="hs-greet"></p>
+      <div class="hs-goal">
+        <span class="hs-goal-txt">오늘 목표 <b>글씨 <span id="hs-goal-n">10</span>번 쓰기</b></span>
+        <span class="hs-bar" aria-hidden="true"><i id="hs-bar"></i></span>
+        <b class="hs-count" id="hs-count"></b>
+      </div>
+      <ol class="hs-week" id="hs-week" aria-label="이번 주 연습한 날"></ol>
+    </div>
+    <button class="next-up" id="next-up"></button>
+  </section>
   <nav class="trip-map" aria-label="정원 여행 지도"><ol id="zones" class="zones"></ol></nav>
-  <button class="next-up" id="next-up"></button>
   <section class="zone" id="zone" aria-labelledby="zone-title">
     <header class="zone-head">
       <h2 id="zone-title"></h2>
@@ -225,6 +237,18 @@
     <p id="clear-sub"></p>
     <button class="tool-btn wide" id="clear-go" hidden><img src="public/img/garden/can.webp" alt="" width="96" height="67"><span id="clear-go-txt"></span></button>
     <button class="tool-btn wide" id="clear-home"><img src="public/img/garden/home.webp" alt="" width="56" height="56"><span>정원 지도로</span></button>
+  </div>
+</section>
+
+<!-- 오늘 목표를 채우면: 오늘 한 것을 보여 주고 끝을 분명하게. 더 쓰고 싶으면 이어서 쓸 수 있다 -->
+<section id="day-done" class="screen" hidden aria-labelledby="dd-title">
+  <div class="clear-card">
+    <img class="clear-chick" src="public/img/garden/mascot-celebrate.webp" alt="" width="200" height="200">
+    <h2 id="dd-title">오늘 목표를 다 했어요!</h2>
+    <ul class="dd-stats" id="dd-stats"></ul>
+    <ol class="hs-week big" id="dd-week" aria-label="이번 주 연습한 날"></ol>
+    <button class="tool-btn wide" id="dd-home"><img src="public/img/garden/home.webp" alt="" width="56" height="56"><span>정원 지도로</span></button>
+    <button class="dd-more" id="dd-more">조금 더 써 볼래요</button>
   </div>
 </section>
 
