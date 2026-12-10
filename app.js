@@ -52,7 +52,7 @@ const BIG = [
 ];
 const CHECK_STEP = 2; // 실력 보기의 글자 이전 단계 걸음(점선 따라)
 const PLACE_KEY = 'dugeun-hangeul-place-v1'; // { level: 처음 막힌 큰 단계 0~4(4는 모두 통과), at }
-const DAY_KEY = 'dugeun-hangeul-days-v1'; // { 'YYYY-MM-DD': { n 쓴 횟수, sum 점수 합, top 90점 넘은 횟수, flowers 그날 끝의 핀 꽃 수, items: { 글자·모양 이름: 그날 최고 점수 } } }
+const DAY_KEY = 'dugeun-hangeul-days-v1'; // { 'YYYY-MM-DD': { n 쓴 횟수, sum 점수 합, top 90점 넘은 횟수, flowers 그날 끝의 핀 꽃 수, items: { 글자·모양 이름: { n 횟수, f 첫 점수, l 마지막 점수, b 최고 점수 } (예전 기록은 최고 점수 숫자) } } }
 const TOP = 90; // 이 점수 이상이면 성공: 위 선반(반짝 글씨)으로, 다음 단계로
 const BEATS = 2; // 펜을 뗀 뒤 두근 횟수(1초에 한 번). 마지막 두근 뒤 1초에 채점
 const BEAT_DELAY = 500; // 펜을 뗀 뒤 첫 두근까지 기다림: 다음 획을 쓰려던 학생을 재촉하지 않게
@@ -80,10 +80,13 @@ function logDay(name, score) {
   if (!name || !Number.isFinite(score)) return;
   const k = dayKey(), d = days[k] || { n: 0, sum: 0, top: 0, flowers: 0, items: {} };
   d.n += 1; d.sum += score; if (score >= 90) d.top += 1;
-  d.items[name] = Math.max(d.items[name] || 0, score);
+  // 글자·모양마다 그날 { n 쓴 횟수, f 첫 점수, l 마지막 점수, b 최고 점수 }. 예전 기록은 최고 점수 숫자 하나
+  const it = dayItem(d.items[name]);
+  d.items[name] = it ? { n: it.n + 1, f: it.f, l: score, b: Math.max(it.b, score) } : { n: 1, f: score, l: score, b: score };
   d.flowers = flowerCount();
   days[k] = d; store.set(DAY_KEY, days);
 }
+const dayItem = (v) => (v == null ? null : typeof v === 'number' ? { n: 1, f: v, l: v, b: v } : v);
 let check = null; // 실력 보기 중이면 { kind: 'place', items: [{ ch } | { it }], i, res: [통과 여부], ... }
 let mode = 'hangul'; // 쓰기 화면이 지금 글자(hangul)인지 글자 이전 단계(prep)인지
 let pcur = { bed: 0, idx: 0 };
@@ -138,8 +141,8 @@ function tone(type, f0, f1, at, dur, vol) {
   o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
 }
 // 성공 효과음: 일레븐랩스로 만든 소리(public/audio/sfx/). 파일이 없거나 아직 못 받았으면 아래 합성음으로
-const SFX_FILES = { chime: 'chime', sparkle: 'bloom', levelUp: 'levelup', fanfare: 'fanfare' };
-const SFX_VOL = { chime: 0.6, sparkle: 1, levelUp: 0.6, fanfare: 0.55 }; // 파일마다 크기가 달라 맞춘다
+const SFX_FILES = { chime: 'chime', sparkle: 'bloom', levelUp: 'levelup', fanfare: 'fanfare', heart: 'heart', heartLast: 'heart-last' };
+const SFX_VOL = { chime: 0.6, sparkle: 1, levelUp: 0.6, fanfare: 0.55, heart: 0.9, heartLast: 0.8 }; // 파일마다 크기가 달라 맞춘다
 const sfxBuf = {};
 for (const [k, f] of Object.entries(SFX_FILES)) {
   fetch(`public/audio/sfx/${f}.m4a`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) sfxBuf[k] = b; }).catch(() => {});
@@ -147,14 +150,14 @@ for (const [k, f] of Object.entries(SFX_FILES)) {
 function sample(k, vol = SFX_VOL[k]) {
   const a = audio(), v = sfxBuf[k];
   if (!a || !v) return false;
-  const go = (buf) => { const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol; s.buffer = buf; s.connect(g).connect(a.destination); s.start(); };
+  const go = (buf) => { const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol; s.buffer = buf; s.connect(g).connect(a.destination); s.start(0, 0.035); }; // 앞머리 짧은 무음은 건너뛴다
   if (v instanceof AudioBuffer) go(v);
   else a.decodeAudioData(v.slice(0)).then((d) => { sfxBuf[k] = d; go(d); }).catch(() => { delete sfxBuf[k]; });
   return true;
 }
 const sfx = {
   // 낮은 '쿵': 작은 스피커에서도 들리게 배음을 섞는다(엔진 데모와 같은 소리)
-  heart(s = 1) { tone('sine', 95, 42, 0, 0.2, 0.8 * s); tone('triangle', 190, 84, 0, 0.2, 0.28 * s); },
+  heart(s = 1) { if (sample(s > 1 ? 'heartLast' : 'heart')) return; tone('sine', 95, 42, 0, 0.2, 0.8 * s); tone('triangle', 190, 84, 0, 0.2, 0.28 * s); },
   tick(p) { tone('square', 900 + p * 900, 900 + p * 900, 0, 0.035, 0.035); },
   chime() { if (sample('chime')) return; [1047, 1319, 1568, 2093].forEach((f, i) => { tone('sine', f, f, i * 0.08, 0.5, 0.22); tone('triangle', f * 2, f * 2, i * 0.08, 0.25, 0.04); }); },
   sparkle() { if (sample('sparkle')) return; for (let i = 0; i < 6; i++) { const f = 2400 + Math.random() * 1800; tone('sine', f, f, 0.05 + i * 0.05, 0.18, 0.06); } },
@@ -315,55 +318,112 @@ function renderZone(z, now) {
 }
 
 // ---------- 나의 기록 ----------
+// 무엇을 · 언제 · 얼마나 했고, 어떻게 달라지고 있는지: 한눈에 → 눈여겨볼 점 → 날마다 → 영역별 → 글자·모양별
+const md = (k) => `${+k.slice(5, 7)}/${+k.slice(8)}`; // '2026-12-09' → '12/9'
+const sign = (v) => (v > 0 ? `+${v}` : `${v}`);
+const avgOf = (xs) => (xs.length ? Math.round(xs.reduce((t, x) => t + x, 0) / xs.length) : null);
+// 이름(글자·모양) → 영역(BIG 번호)
+const CAT_OF = (() => {
+  const m = {};
+  P_ITEMS.forEach((it) => { m[it.name] = 0; });
+  STAGES.forEach((st, s) => st.chars.forEach((c) => { m[c] = bigOf(s); }));
+  return m;
+})();
+const catItems = (z) => (z === 0 ? P_ITEMS.map((it) => it.name) : BIG[z].stages.flatMap((s) => STAGES[s].chars));
+// 글자·모양 이름별 날마다 기록 [{ k 날짜, n, f, l, b }]
+function itemHistory(keys) {
+  const h = {};
+  keys.forEach((k) => Object.entries(days[k].items).forEach(([nm, v]) => { (h[nm] = h[nm] || []).push({ k, ...dayItem(v) }); }));
+  return h;
+}
+// 지금 상태: 글자는 단계, 모양은 걸음
+function nowState(nm) {
+  const it = P_ITEMS.find((x) => x.name === nm);
+  if (it) return pDone(it.id) ? { done: true, txt: '꽃 핌' } : { done: false, txt: `${pst(it.id).step}걸음` };
+  return complete(nm) ? { done: true, txt: '꽃 핌' } : { done: false, txt: `${Math.min(lv(nm), 2) + 1}단계` };
+}
+function spark(hs) {
+  if (hs.length < 2) return '';
+  const lo = Math.min(50, ...hs.map((d) => d.b)) - 5;
+  const W = 84, H = 26, x = (i) => 4 + (W - 8) * (i / (hs.length - 1)), y = (s) => 3 + (H - 6) * (1 - (s - lo) / (100 - lo));
+  const pts = hs.map((d, i) => `${x(i).toFixed(1)},${y(d.b).toFixed(1)}`).join(' ');
+  return `<svg class="rp-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true"><line x1="0" x2="${W}" y1="${y(90)}" y2="${y(90)}" class="g"/><polyline points="${pts}"/><circle cx="${x(hs.length - 1)}" cy="${y(hs[hs.length - 1].b)}" r="3"/></svg>`;
+}
 function renderReport() {
-  const today = new Date(), keys = Object.keys(days).sort();
+  const today = new Date(), keys = Object.keys(days).sort(), H = itemHistory(keys);
   $('rp-date').textContent = `${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일에 본 기록`;
   const tries = keys.reduce((t, k) => t + days[k].n, 0), sum = keys.reduce((t, k) => t + days[k].sum, 0);
-  const avg = tries ? Math.round(sum / tries) : 0, flowers = flowerCount();
-  $('rp-tiles').innerHTML = [['핀 꽃', `${flowers}송이`], ['연습한 날', `${keys.length}일`], ['쓴 글씨', `${tries}번`], ['평균 점수', tries ? `${avg}점` : '–']]
-    .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
-  // 지금 어디까지: 큰 단계 4곳
+  const avg = tries ? Math.round(sum / tries) : 0, flowers = flowerCount(), total = P_ITEMS.length + STAGES.reduce((t, s) => t + s.chars.length, 0);
+  const within = (n) => { const d = new Date(today); d.setDate(d.getDate() - n + 1); return dayKey(d); };
+  const wk = keys.filter((k) => k >= within(7)), wkN = wk.reduce((t, k) => t + days[k].n, 0);
   const now = zoneNow();
-  $('rp-zones').innerHTML = ZONES.map((zn, z) => {
-    const [d, t] = zoneProg(z), open = zoneOpen(z), nx = zoneNext(z);
-    const state = d === t ? '<em class="ok">다 피었어요</em>' : z === now ? `<em class="now">지금 여기 · 다음: ${nx ? (nx.it ? nx.it.name : nx.ch) : ''}</em>` : open ? '' : '<em>잠김</em>';
-    return `<li class="${z === now ? 'now' : ''}${open ? '' : ' locked'}"><img src="${IMG}${zn.img}.webp" alt=""><div><b>${BIG[z].name}</b>${state}<span class="rp-bar"><i style="width:${(d / t) * 100}%"></i></span></div><span class="rp-num">${d} / ${t}</span></li>`;
-  }).join('');
-  // 날마다: 최근 14일, 막대 = 쓴 횟수, 선 = 그날 평균 점수
+  // 변화는 같은 글자·모양끼리 견준다(어려운 글자로 넘어가면 전체 평균은 내려가 보이므로): 첫날 가장 잘 쓴 점수 → 요즘
+  const rows = Object.entries(H).map(([nm, hs]) => ({ nm, hs, n: hs.reduce((t, d) => t + d.n, 0), recent: hs[hs.length - 1].b, gain: hs.length >= 2 ? hs[hs.length - 1].b - hs[0].b : null, last: hs[hs.length - 1].k, st: nowState(nm) }));
+  const gainOf = (rs) => { const g = rs.filter((r) => r.gain !== null); return g.length ? { v: avgOf(g.map((r) => r.gain)), n: g.length } : null; };
+  const grow = gainOf(rows);
+
+  // 1) 한눈에: 네 칸, 큰 숫자 아래에 비교 한 줄
+  $('rp-tiles').innerHTML = [
+    ['연습한 날', `${keys.length}일`, keys.length ? `최근 7일 중 ${wk.length}일` : '아직 없어요'],
+    ['쓴 글씨', `${tries}번`, `이번 주 ${wkN}번`],
+    ['핀 꽃', `${flowers}송이`, `전체 ${total}개 중`],
+    ['점수 변화', grow ? `${sign(grow.v)}점` : (tries ? `${avg}점` : '–'), grow ? `같은 글자 ${grow.n}개, 첫날보다` : (tries ? '평균 점수 · 이틀 넘게 쓰면 변화가 보여요' : '')],
+  ].map(([k, v, s], i) => `<div class="${i === 3 && grow ? (grow.v >= 0 ? 'up' : 'down') : ''}"><small>${k}</small><b>${v}</b><span>${s}</span></div>`).join('');
+  $('rp-say').innerHTML = reportSay(keys, avg, flowers, now, grow, rows);
+
+  // 2) 눈여겨볼 점: 많이 는 것 · 더 도와줄 것 · 다음 할 것
+  const gains = rows.filter((r) => r.gain >= 5).sort((a, b) => b.gain - a.gain).slice(0, 4);
+  const helps = rows.filter((r) => !r.st.done && r.recent < 85).sort((a, b) => a.recent - b.recent || b.n - a.n).slice(0, 4);
+  const nx = zoneNext(now), keyChip = (nm, txt) => `<li><b>${nm}</b><span>${txt}</span></li>`;
+  $('rp-key').innerHTML = !tries ? '' : `
+    <div class="k-up"><h4><img src="${IMG}lv-flower.webp" alt="">많이 늘었어요</h4><ul>${gains.map((r) => keyChip(r.nm, `${r.hs[0].b} → ${r.recent}점`)).join('') || '<li class="none">이틀 넘게 연습하면 보여요</li>'}</ul></div>
+    <div class="k-help"><h4><img src="${IMG}lv-sprout.webp" alt="">더 도와주면 좋아요</h4><ul>${helps.map((r) => keyChip(r.nm, `요즘 ${r.recent}점 · ${r.n}번 씀`)).join('') || '<li class="none">모두 잘 되고 있어요</li>'}</ul></div>
+    <div class="k-next"><h4><img src="${IMG}lv-seed.webp" alt="">다음에 할 것</h4><ul>${nx ? keyChip(nx.it ? nx.it.name : nx.ch, `${BIG[now].name} · ${nx.it ? '모양 그리기' : '글자 쓰기'}`) : '<li class="none">모두 꽃이 피었어요</li>'}</ul></div>`;
+
+  // 3) 언제 얼마나: 최근 14일, 막대 = 쓴 횟수, 선 = 그날 평균 점수
   const last = Array.from({ length: 14 }, (_, i) => { const d = new Date(today); d.setDate(d.getDate() - 13 + i); return d; });
-  const rows = last.map((d) => { const r = days[dayKey(d)]; return { d, n: r ? r.n : 0, avg: r && r.n ? Math.round(r.sum / r.n) : null }; });
-  const W = 700, H = 220, L = 34, R = 34, T = 16, B = 30, cw = (W - L - R) / 14, maxN = Math.max(5, ...rows.map((r) => r.n));
-  const y = (s) => T + (H - T - B) * (1 - s / 100), yb = (n) => H - B - (H - T - B) * 0.5 * (n / maxN); // 막대는 아래 절반에만, 점수 선과 겹치지 않게
-  const pts = rows.map((r, i) => r.avg === null ? null : [L + cw * i + cw / 2, y(r.avg)]).filter(Boolean);
+  const dr = last.map((d) => { const r = days[dayKey(d)]; return { d, n: r ? r.n : 0, avg: r && r.n ? Math.round(r.sum / r.n) : null }; });
+  const W = 700, Hh = 220, L = 34, R = 34, T = 16, B = 30, cw = (W - L - R) / 14, maxN = Math.max(5, ...dr.map((r) => r.n));
+  const y = (s) => T + (Hh - T - B) * (1 - s / 100), yb = (n) => Hh - B - (Hh - T - B) * 0.5 * (n / maxN);
+  const pts = dr.map((r, i) => r.avg === null ? null : [L + cw * i + cw / 2, y(r.avg)]).filter(Boolean);
   $('rp-chart').innerHTML = !tries ? '<p class="rp-empty">아직 기록이 없어요. 글씨를 쓰면 날마다 여기에 쌓여요.</p>' : `
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 14일 쓴 횟수와 평균 점수">
-      ${[0, 50, 100].map((s) => `<line x1="${L}" x2="${W - R}" y1="${y(s)}" y2="${y(s)}" class="g"/><text x="${L - 6}" y="${y(s) + 4}" text-anchor="end">${s}</text>`).join('')}
-      <text x="${W - R + 6}" y="${yb(maxN) + 4}">${maxN}번</text>
-      ${rows.map((r, i) => `${r.n ? `<rect x="${L + cw * i + cw * 0.2}" y="${yb(r.n)}" width="${cw * 0.6}" height="${H - B - yb(r.n)}" rx="4" class="bar"/>` : ''}<text x="${L + cw * i + cw / 2}" y="${H - 10}" text-anchor="middle" class="${i === 13 ? 'td' : ''}">${r.d.getMonth() + 1}/${r.d.getDate()}</text>`).join('')}
+    <svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="최근 14일 쓴 횟수와 평균 점수">
+      ${[0, 50, 90].map((s) => `<line x1="${L}" x2="${W - R}" y1="${y(s)}" y2="${y(s)}" class="g${s === 90 ? ' top' : ''}"/><text x="${L - 6}" y="${y(s) + 4}" text-anchor="end">${s}</text>`).join('')}
+      ${dr.map((r, i) => `${r.n ? `<rect x="${L + cw * i + cw * 0.2}" y="${yb(r.n)}" width="${cw * 0.6}" height="${Hh - B - yb(r.n)}" rx="4" class="bar"/><text x="${L + cw * i + cw / 2}" y="${yb(r.n) - 5}" text-anchor="middle" class="bn">${r.n}</text>` : ''}<text x="${L + cw * i + cw / 2}" y="${Hh - 10}" text-anchor="middle" class="${i === 13 ? 'td' : ''}">${r.d.getMonth() + 1}/${r.d.getDate()}</text>`).join('')}
       ${pts.length > 1 ? `<polyline points="${pts.map((p) => p.join(',')).join(' ')}" class="ln"/>` : ''}
       ${pts.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="5" class="dot"/>`).join('')}
     </svg>
-    <p class="rp-legend"><span class="k-bar"></span>쓴 횟수 <span class="k-ln"></span>평균 점수</p>`;
-  // 무엇을 어떻게: 최근 연습한 것, 잘 쓰는 것, 더 연습할 것
-  const best = {}; keys.forEach((k) => Object.entries(days[k].items).forEach(([nm, s]) => { best[nm] = Math.max(best[nm] || 0, s); }));
-  const lastKey = keys[keys.length - 1], recent = lastKey ? Object.entries(days[lastKey].items) : [];
-  const ranked = Object.entries(best).sort((a, b) => b[1] - a[1]);
-  const chip = ([nm, s]) => `<span class="rp-chip">${nm}<b>${s}</b></span>`;
-  $('rp-what').innerHTML = !tries ? '' : `
-    <div><h4>최근에 연습한 것 <small>${lastKey.slice(5).replace('-', '/')}</small></h4>${recent.map(chip).join('')}</div>
-    <div><h4>잘 쓰는 것 <small>85점 넘음</small></h4>${ranked.filter(([, s]) => s >= 85).slice(0, 5).map(chip).join('') || '<span class="rp-none">조금만 더 하면 생겨요!</span>'}</div>
-    <div><h4>더 연습하면 좋은 것</h4>${ranked.filter(([, s]) => s < 85).slice(-5).reverse().map(chip).join('') || '<span class="rp-none">모두 85점을 넘었어요!</span>'}</div>`;
-  $('rp-say').innerHTML = reportSay(keys, avg, flowers, now);
+    <p class="rp-legend"><span class="k-bar"></span>쓴 횟수(막대 위 숫자) <span class="k-ln"></span>그날 평균 점수 <span class="k-top"></span>꽃이 피는 ${TOP}점</p>`;
+
+  // 4) 영역별: 진행 · 횟수 · 날 · 점수 처음→요즘 · 마지막 날
+  $('rp-cats').innerHTML = `<div class="rp-row head"><span>영역</span><span>꽃 핀 것</span><span>쓴 횟수</span><span>요즘 점수 · 변화</span><span>마지막</span></div>` + ZONES.map((zn, z) => {
+    const [d, t] = zoneProg(z), rs = rows.filter((r) => CAT_OF[r.nm] === z);
+    const ck = [...new Set(rs.flatMap((r) => r.hs.map((h) => h.k)))].sort();
+    const n = rs.reduce((s, r) => s + r.n, 0), g = gainOf(rs), rec = avgOf(rs.map((r) => r.recent));
+    const chg = rec === null ? '–' : `${rec}점${g ? `<em class="${g.v >= 0 ? 'up' : 'down'}">${sign(g.v)}</em>` : ''}`;
+    return `<div class="rp-row${z === now ? ' now' : ''}${zoneOpen(z) ? '' : ' locked'}"><span class="nm"><img src="${IMG}${zn.img}.webp" alt="">${BIG[z].name}${z === now ? '<i>지금 여기</i>' : ''}</span>
+      <span><span class="rp-bar"><i style="width:${(d / t) * 100}%"></i></span>${d} / ${t}</span><span>${n ? `${n}번 · ${ck.length}일` : '–'}</span><span>${chg}</span><span>${ck.length ? md(ck[ck.length - 1]) : '–'}</span></div>`;
+  }).join('');
+
+  // 5) 글자·모양별: 영역마다 연습한 것만 표로, 안 쓴 것은 아래 한 줄
+  $('rp-items').innerHTML = !tries ? '' : ZONES.map((zn, z) => {
+    const names = catItems(z), rs = names.map((nm) => rows.find((r) => r.nm === nm)).filter(Boolean);
+    if (!rs.length) return '';
+    const yet = names.filter((nm) => !H[nm]);
+    return `<section class="rp-group"><h4>${BIG[z].name} <small>${rs.length}개 연습 · ${names.length}개 중</small></h4>
+      <div class="rp-row head"><span>${z === 0 ? '모양' : '글자'}</span><span>지금</span><span>쓴 횟수</span><span>첫날 → 요즘</span><span>달라진 모습</span><span>마지막</span></div>
+      ${rs.map((r) => { const g = r.gain; return `<div class="rp-row"><span class="nm">${r.nm}</span><span class="st${r.st.done ? ' done' : ''}">${r.st.txt}</span><span>${r.n}번 · ${r.hs.length}일</span><span>${g !== null ? `${r.hs[0].b} → ${r.recent}<em class="${g >= 0 ? 'up' : 'down'}">${sign(g)}</em>` : `${r.recent}점`}</span><span>${spark(r.hs)}</span><span>${md(r.last)}</span></div>`; }).join('')}
+      ${yet.length ? `<p class="rp-yet">아직 안 쓴 것: ${yet.join(' · ')}</p>` : ''}</section>`;
+  }).join('');
 }
-// 한 줄 평가: 최근 3일과 그 전 3일 평균을 견주고, 연습한 날·핀 꽃으로 한마디
-function reportSay(keys, avg, flowers, now) {
+// 한 줄 평가: 같은 글자끼리 견준 변화, 많이 는 글자, 꾸준함, 지금 있는 곳
+function reportSay(keys, avg, flowers, now, grow, rows) {
   if (!keys.length) return `<img class="rp-say-ic" src="${IMG}lv-seed.webp" alt="">오늘 첫 글씨를 써서 정원을 시작해 봐요!`;
-  const mean = (ks) => { const n = ks.reduce((t, k) => t + days[k].n, 0); return n ? ks.reduce((t, k) => t + days[k].sum, 0) / n : null; };
-  const a = mean(keys.slice(-3)), b = mean(keys.slice(-6, -3)), where = BIG[now].name;
-  if (b !== null && a - b >= 5) return `<img class="rp-say-ic" src="${IMG}lv-flower.webp" alt="">점수가 쑥쑥 오르고 있어요! 요즘 평균이 전보다 <b>${Math.round(a - b)}점</b> 올랐어요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
-  if (b !== null && b - a >= 5) return `<img class="rp-say-ic" src="${IMG}lv-sprout.webp" alt="">요즘 조금 어려운 글자를 만나고 있어요. 천천히 따라 쓰면 다시 꽃이 펴요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
+  const where = BIG[now].name, top = rows.filter((r) => r.gain !== null).sort((a, b) => b.gain - a.gain)[0];
+  if (grow && grow.v >= 5) return `<img class="rp-say-ic" src="${IMG}lv-flower.webp" alt="">글씨가 쑥쑥 늘고 있어요! 연습한 글자가 첫날보다 평균 <b>${grow.v}점</b> 올랐고, 가장 많이 는 것은 <b>${top.nm}</b>(${sign(top.gain)}점)이에요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
+  if (grow && grow.v <= -5) return `<img class="rp-say-ic" src="${IMG}lv-sprout.webp" alt="">요즘 점수가 조금 내려갔어요. 쉬운 단계에서 천천히 따라 쓰면 다시 꽃이 펴요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
   if (avg >= 85) return `<img class="rp-say-ic" src="${IMG}medal.webp" alt="">글씨가 아주 또박또박해요! 평균 <b>${avg}점</b>, 꽃이 <b>${flowers}송이</b> 피었어요.`;
-  if (keys.length >= 5) return `<img class="rp-say-ic" src="${IMG}pot.webp" alt=""><b>${keys.length}일</b> 동안 꾸준히 연습했어요. 꾸준함이 최고의 힘이에요!`;
+  if (keys.length >= 5) return `<img class="rp-say-ic" src="${IMG}pot.webp" alt=""><b>${keys.length}일</b> 동안 꾸준히 연습했어요. 지금은 <b>${where}</b> 꽃밭에 있어요.`;
   return `<img class="rp-say-ic" src="${IMG}lv-sprout.webp" alt="">좋은 출발이에요! 꽃이 <b>${flowers}송이</b> 피었고, 지금은 <b>${where}</b> 꽃밭에 있어요.`;
 }
 
@@ -699,7 +759,10 @@ function pulse(last) {
   const el = padEl();
   el.classList.remove('beat', 'last'); void el.offsetWidth;
   el.classList.add('beat'); if (last) el.classList.add('last');
-  const h = $('beat-heart');
+  // 하트는 쓰기 칸 오른쪽 위 모서리에: 학생이 쓴 글씨를 가리지 않게
+  const h = $('beat-heart'), box = mode === 'prep' ? pad.el : (writer._el && writer._el.pad) || writer;
+  const sp = h.offsetParent ? h.offsetParent.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth }, pr = box.getBoundingClientRect();
+  h.style.left = `${Math.min(pr.right - sp.left - h.offsetWidth / 2 - 6, sp.width - h.offsetWidth * 1.4)}px`; // 크게 뛸 때도 화면 안에 h.style.top = `${pr.top - sp.top - h.offsetHeight / 2 + 6}px`;
   h.classList.remove('on', 'last'); void h.offsetWidth;
   h.classList.add('on'); if (last) h.classList.add('last');
   sfx.heart(last ? 1.25 : 1);
