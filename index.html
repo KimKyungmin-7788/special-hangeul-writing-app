@@ -23,6 +23,8 @@
 </head>
 <body>
 <div class="beat-glow" id="beat-glow" aria-hidden="true"></div>
+<!-- 전체화면: 브라우저는 터치가 있어야 허락하므로 첫 터치에 켠다. 모서리 단추로 켜고 끈다 -->
+<button class="fs-btn" id="fs-btn" hidden aria-label="전체화면으로 보기"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs-in" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="fs-out" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
 
 <!-- 랜딩: 처음 온 사람(학생·선생님)에게 정원 이야기를 보여 준다 -->
 <main id="landing" class="screen landing" hidden aria-labelledby="landing-title">

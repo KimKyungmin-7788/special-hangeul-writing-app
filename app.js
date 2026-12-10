@@ -1607,3 +1607,20 @@ if (!store.get(VISITED_KEY, false)) showLanding();
 else renderMap();
 
 
+
+// ---------- 전체화면: 앱을 연 뒤 첫 터치(또는 키)에 한 번 켠다. 끄면 다시 강요하지 않고, 모서리 단추로 켜고 끈다 ----------
+{
+  const el = document.documentElement, fsBtn = $('fs-btn');
+  const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const enter = () => { const r = el.requestFullscreen || el.webkitRequestFullscreen; if (r && !fsOn()) Promise.resolve(r.call(el, { navigationUI: 'hide' })).catch(() => {}); };
+  const exit = () => { const x = document.exitFullscreen || document.webkitExitFullscreen; if (x && fsOn()) Promise.resolve(x.call(document)).catch(() => {}); };
+  if (el.requestFullscreen || el.webkitRequestFullscreen) { // 아이폰 사파리처럼 지원하지 않으면 단추도 숨긴다
+    fsBtn.hidden = false;
+    const sync = () => { const on = fsOn(); fsBtn.classList.toggle('on', on); fsBtn.setAttribute('aria-label', on ? '전체화면 끄기' : '전체화면으로 보기'); };
+    document.addEventListener('fullscreenchange', sync); document.addEventListener('webkitfullscreenchange', sync);
+    fsBtn.onclick = (e) => { e.stopPropagation(); fsOn() ? exit() : enter(); };
+    const first = (e) => { if (e.target.closest && e.target.closest('#fs-btn')) return; enter(); off(); };
+    const off = () => { removeEventListener('pointerup', first, true); removeEventListener('keydown', first, true); };
+    addEventListener('pointerup', first, true); addEventListener('keydown', first, true);
+  }
+}
