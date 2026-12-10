@@ -54,8 +54,9 @@ const CHECK_STEP = 2; // 실력 보기의 글자 이전 단계 걸음(점선 따
 const PLACE_KEY = 'dugeun-hangeul-place-v1'; // { level: 처음 막힌 큰 단계 0~4(4는 모두 통과), at }
 const DAY_KEY = 'dugeun-hangeul-days-v1'; // { 'YYYY-MM-DD': { n 쓴 횟수, sum 점수 합, top 90점 넘은 횟수, flowers 그날 끝의 핀 꽃 수, items: { 글자·모양 이름: { n 횟수, f 첫 점수, l 마지막 점수, b 최고 점수 } (예전 기록은 최고 점수 숫자) } } }
 const TOP = 90; // 이 점수 이상이면 성공: 위 선반(반짝 글씨)으로, 다음 단계로
-const BEATS = 2; // 펜을 뗀 뒤 두근 횟수(1초에 한 번). 마지막 두근 뒤 1초에 채점
-const BEAT_DELAY = 500; // 펜을 뗀 뒤 첫 두근까지 기다림: 다음 획을 쓰려던 학생을 재촉하지 않게
+// 두근두근: 펜을 뗀 뒤 0.5초 기다렸다가(다음 획을 쓰려던 학생을 재촉하지 않게) 점점 빠르고 크게 세 번 뛰고, 숨 멈춘 듯 잠깐 조용한 뒤 채점
+const BEAT_AT = [500, 1250, 1850];
+const SUBMIT_AT = 2500;
 
 const starsFor = (score) => (score >= TOP ? 3 : score >= 70 ? 2 : score >= 50 ? 1 : 0);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -141,23 +142,26 @@ function tone(type, f0, f1, at, dur, vol) {
   o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
 }
 // 성공 효과음: 일레븐랩스로 만든 소리(public/audio/sfx/). 파일이 없거나 아직 못 받았으면 아래 합성음으로
-const SFX_FILES = { chime: 'chime', sparkle: 'bloom', levelUp: 'levelup', fanfare: 'fanfare', heart: 'heart', heartLast: 'heart-last' };
-const SFX_VOL = { chime: 0.6, sparkle: 1, levelUp: 0.6, fanfare: 0.55, heart: 0.9, heartLast: 0.8 }; // 파일마다 크기가 달라 맞춘다
+const SFX_FILES = { chime: 'chime', sparkle: 'bloom', levelUp: 'levelup', fanfare: 'fanfare', heart: 'heart' };
+const SFX_VOL = { chime: 0.6, sparkle: 1, levelUp: 0.6, fanfare: 0.55, heart: 1 }; // 파일마다 크기가 달라 맞춘다
 const sfxBuf = {};
 for (const [k, f] of Object.entries(SFX_FILES)) {
   fetch(`public/audio/sfx/${f}.m4a`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) sfxBuf[k] = b; }).catch(() => {});
 }
-function sample(k, vol = SFX_VOL[k]) {
+function sample(k, vol = SFX_VOL[k], rate = 1, at = 0, lp = 0) {
   const a = audio(), v = sfxBuf[k];
   if (!a || !v) return false;
-  const go = (buf) => { const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol; s.buffer = buf; s.connect(g).connect(a.destination); s.start(0, 0.035); }; // 앞머리 짧은 무음은 건너뛴다
+  const go = (buf) => { const s = a.createBufferSource(), g = a.createGain(); g.gain.value = vol; s.buffer = buf; s.playbackRate.value = rate;
+    let out = s; if (lp) { const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; out = s.connect(f); } // 낮은 소리만 남기기
+    out.connect(g).connect(a.destination); s.start(a.currentTime + at, 0.02); }; // 앞머리 짧은 무음은 건너뛴다
   if (v instanceof AudioBuffer) go(v);
   else a.decodeAudioData(v.slice(0)).then((d) => { sfxBuf[k] = d; go(d); }).catch(() => { delete sfxBuf[k]; });
   return true;
 }
 const sfx = {
   // 낮은 '쿵': 작은 스피커에서도 들리게 배음을 섞는다(엔진 데모와 같은 소리)
-  heart(s = 1) { if (sample(s > 1 ? 'heartLast' : 'heart')) return; tone('sine', 95, 42, 0, 0.2, 0.8 * s); tone('triangle', 190, 84, 0, 0.2, 0.28 * s); },
+  // 쿵-쿵: 같은 높이의 낮은 소리를 두 번(둘째는 여리게). 높이를 바꾸면 '따듬' 말소리처럼 들려서 높이는 그대로, 낮은 소리만 남긴다
+  heart(s = 1) { if (sample('heart', SFX_VOL.heart * s, 1, 0, 320)) { sample('heart', SFX_VOL.heart * s * 0.6, 1, 0.22, 320); return; } tone('sine', 95, 42, 0, 0.2, 0.8 * s); tone('triangle', 190, 84, 0, 0.2, 0.28 * s); },
   tick(p) { tone('square', 900 + p * 900, 900 + p * 900, 0, 0.035, 0.035); },
   chime() { if (sample('chime')) return; [1047, 1319, 1568, 2093].forEach((f, i) => { tone('sine', f, f, i * 0.08, 0.5, 0.22); tone('triangle', f * 2, f * 2, i * 0.08, 0.25, 0.04); }); },
   sparkle() { if (sample('sparkle')) return; for (let i = 0; i < 6; i++) { const f = 2400 + Math.random() * 1800; tone('sine', f, f, 0.05 + i * 0.05, 0.18, 0.06); } },
@@ -583,7 +587,12 @@ function buddy(cls, pose = 'cheer') {
 
 // 안내선 진하기: 부품은 다시 그릴 때 --hw-guide를 읽는다(hide-guide를 껐다 켜서 다시 그리게 함)
 let guideNow = LEVELS[0];
-function applyGuide({ guide, accent }) {
+// 화면에 보이는 안내선 단계, 그리고 이번 글씨를 쓰기 시작할 때 보던 단계.
+// 채점은 '쓸 때 본 안내선'으로 한다: 단계가 오르는 사이(기록은 이미 올랐는데 안내선은 아직 진할 때) 쓴 글씨가 윗단계로 채점되던 오류(2026-12-10)
+let shownL = 0, penL = null;
+function applyGuide(g) {
+  const { guide, accent } = g;
+  if (LEVELS.includes(g)) shownL = LEVELS.indexOf(g);
   guideNow = { guide, accent };
   writer.style.setProperty('--hw-guide', `rgba(240, 150, 145, ${guide})`);
   writer.style.setProperty('--hw-accent', `rgba(236, 148, 142, ${accent})`);
@@ -752,28 +761,32 @@ let beatTimers = [];
 const padEl = () => (mode === 'prep' ? pad.el : writer);
 function cancelBeat() {
   beatTimers.forEach(clearTimeout); beatTimers = [];
-  writer.classList.remove('beat', 'last');
+  writer.classList.remove('beat', 'last'); $('beat-glow').classList.remove('on');
   pad.el.classList.remove('beat', 'last');
 }
-function pulse(last) {
+function pulse(i) {
+  const last = i === BEAT_AT.length - 1, k = (i + 1) / BEAT_AT.length; // 0.33 → 1: 뛸수록 커진다
   const el = padEl();
   el.classList.remove('beat', 'last'); void el.offsetWidth;
   el.classList.add('beat'); if (last) el.classList.add('last');
   // 하트는 쓰기 칸 오른쪽 위 모서리에: 학생이 쓴 글씨를 가리지 않게
   const h = $('beat-heart'), box = mode === 'prep' ? pad.el : (writer._el && writer._el.pad) || writer;
   const sp = h.offsetParent ? h.offsetParent.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth }, pr = box.getBoundingClientRect();
-  h.style.left = `${Math.min(pr.right - sp.left - h.offsetWidth / 2 - 6, sp.width - h.offsetWidth * 1.4)}px`; // 크게 뛸 때도 화면 안에 h.style.top = `${pr.top - sp.top - h.offsetHeight / 2 + 6}px`;
+  h.style.left = `${Math.min(pr.right - sp.left - h.offsetWidth / 2 - 6, sp.width - h.offsetWidth * 1.4)}px`; // 크게 뛸 때도 화면 안에
+  h.style.top = `${pr.top - sp.top - h.offsetHeight / 2 + 6}px`;
   h.classList.remove('on', 'last'); void h.offsetWidth;
-  h.classList.add('on'); if (last) h.classList.add('last');
-  sfx.heart(last ? 1.25 : 1);
-  buzz(last ? [40] : [22]);
+  h.style.setProperty('--k', k); h.classList.add('on'); if (last) h.classList.add('last');
+  // 화면 가장자리가 심장 박동처럼 붉게 번진다(뛸수록 진하게)
+  const g = $('beat-glow'); g.style.setProperty('--k', k); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on');
+  sfx.heart(0.55 + 0.45 * k); // 점점 크게(박자는 BEAT_AT으로 빨라짐)
+  buzz(last ? [30, 110, 45] : [16, 110, 24]); // 진동도 '쿵-쿵' 두 번
 }
 function startBeat() {
   cancelBeat();
   const ink = mode === 'prep' ? pad.strokes : writer.strokes;
   if (!ink || !ink.length) return;
-  for (let i = 0; i < BEATS; i++) beatTimers.push(setTimeout(() => pulse(i === BEATS - 1), BEAT_DELAY + i * 1000));
-  beatTimers.push(setTimeout(() => { cancelBeat(); submitNow(); }, BEAT_DELAY + BEATS * 1000));
+  BEAT_AT.forEach((t, i) => beatTimers.push(setTimeout(() => pulse(i), t)));
+  beatTimers.push(setTimeout(() => { cancelBeat(); submitNow(); }, SUBMIT_AT));
 }
 // 엔진 쓰기 칸의 학생 획도 연필 선으로: 엔진이 획을 그리는 함수에서 학생 획(굵기 0.035)만 바꿔 그린다(엔진 파일은 그대로)
 if (typeof writer._line === 'function') {
@@ -786,7 +799,7 @@ if (typeof writer._line === 'function') {
     c.restore();
   };
 }
-writer.addEventListener('pointerdown', (e) => { audio(); cancelBeat(); if (e.composedPath()[0]?.tagName === 'CANVAS') pencil.down(e.clientX, e.clientY, e.timeStamp); });
+writer.addEventListener('pointerdown', (e) => { audio(); cancelBeat(); if (!writer.strokes || !writer.strokes.length) penL = shownL; if (e.composedPath()[0]?.tagName === 'CANVAS') pencil.down(e.clientX, e.clientY, e.timeStamp); });
 writer.addEventListener('pointermove', (e) => pencil.move(e.clientX, e.clientY, e.timeStamp));
 for (const t of ['pointerup', 'pointercancel', 'pointerleave']) writer.addEventListener(t, () => pencil.up());
 writer.addEventListener('hw-stroke', startBeat);
@@ -803,7 +816,7 @@ writer.addEventListener('hw-submit', (e) => {
       send: () => sendSample(ch, d.attempt, d.result) })).catch((err) => console.error(err));
     return;
   }
-  const ch = curChar(), L = level();
+  const ch = curChar(), L = Math.min(penL ?? shownL, level()); penL = null;
   queue = queue.then(() => judge(d, ch, L)).catch((err) => console.error(err));
 });
 
@@ -906,6 +919,7 @@ async function levelUp(next) {
   await banner(LV_IMG[next], `${next + 1}단계로! <small>안내선이 더 옅어져요</small>`, async () => {
     say(`좋아요! 이제 <b>${next + 1}단계</b> · ${LEVELS[next].name}`); // 글로만(목소리는 빼 달라는 요청)
     await fadeGuide(LEVELS[next]);
+    shownL = next;
   });
 }
 // 글자 이전 단계 다음 걸음: 같은 배너, 활동지 도움이 한 겹 걷힌다

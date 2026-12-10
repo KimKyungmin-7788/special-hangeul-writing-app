@@ -272,9 +272,15 @@ button.next-up:active { transform: scale(.96); }
 @keyframes beat-last { 18% { transform: scale(1.055); filter: drop-shadow(0 0 22px rgba(247, 168, 162, .85)); } 42% { transform: scale(.98); } }
 .beat-heart { position: absolute; z-index: 3; top: 92px; left: 50%; width: 56px; height: 56px; transform-origin: center; display: grid; place-items: center;
   font-size: 46px; color: var(--petal); opacity: 0; pointer-events: none; text-shadow: 0 3px 0 #fff; }
+.beat-heart { --k: 1; }
 .beat-heart.on { animation: heart .5s ease-out; }
 .beat-heart.on.last { animation: heart-big .55s ease-out; }
-@keyframes heart { 0% { opacity: 0; transform: scale(.4); } 25% { opacity: 1; transform: scale(1.25); } 100% { opacity: 0; transform: scale(.9) translateY(-14px); } }
+/* 두근 때 화면 가장자리가 붉게 번졌다 사라짐. 뛸수록(--k) 진하게 */
+.beat-glow { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(236, 110, 120, .38) 100%); }
+.beat-glow.on { animation: glow .55s ease-out; }
+@keyframes glow { 0% { opacity: 0; } 18% { opacity: calc(.35 + .65 * var(--k)); } 100% { opacity: 0; } }
+@keyframes heart { 0% { opacity: 0; transform: scale(.4); } 25% { opacity: 1; transform: scale(calc(.95 + .45 * var(--k))); } 100% { opacity: 0; transform: scale(.9) translateY(-14px); } }
 @keyframes heart-big { 0% { opacity: 0; transform: scale(.4); } 25% { opacity: 1; transform: scale(1.7); } 100% { opacity: 0; transform: scale(1.1) translateY(-20px); } }
 
 /* 오른쪽: 병아리 + 물뿌리개 + 정원 문 */
