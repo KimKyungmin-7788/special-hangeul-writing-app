@@ -134,11 +134,12 @@
       <h1 id="map-title">두근두근 <em>한글쓰기</em></h1>
       <p class="hero-sub">병아리의 글씨 정원 · 글자를 써서 꽃을 피워요</p>
     </div>
-    <div class="bloom-count" aria-label="완성한 글자 수"><img src="public/img/garden/lv-flower.webp" alt="" width="44" height="44"><span class="bc-txt">핀 꽃</span><b id="total-done">0</b></div>
+    <button class="bloom-count" id="coin-btn" aria-label="모은 꽃 동전, 꽃 상점 열기"><img src="public/img/garden/coin.webp" alt="" width="44" height="44"><span class="bc-txt">꽃 동전</span><b id="total-done">0</b></button>
   </header>
   <!-- 학생 화면은 단순하게: 선생님용 도구는 단추 하나 뒤에 모은다 -->
   <div class="map-tools">
     <button class="report-btn" id="report-btn"><img class="btn-ic" src="public/img/garden/record.webp" alt="">나의 기록</button>
+    <button class="report-btn shop-btn" id="shop-btn"><img class="btn-ic" src="public/img/garden/shop.webp" alt="">꽃 상점</button>
     <button class="teacher-btn" id="teacher-btn" aria-expanded="false" aria-controls="teacher-panel">선생님 메뉴 ▾</button>
   </div>
   <div class="teacher-panel" id="teacher-panel" hidden>
@@ -262,6 +263,27 @@
 </section>
 
 <!-- 나의 기록: 어디까지 왔는지, 날마다 얼마나 자랐는지(이 기기 기록만), PDF로 저장 -->
+<!-- 꽃 상점: 꽃 동전(꽃이 필 때마다 1개)으로 살 것들. 아직 만드는 중이라 자리만 -->
+<section id="shop" class="screen shop" hidden aria-labelledby="shop-title">
+  <div class="rp-tools">
+    <button class="share-chip home-chip" id="shop-back"><img src="public/img/garden/home.webp" alt="" width="24" height="24">정원 지도로</button>
+  </div>
+  <div class="shop-page">
+    <header class="shop-head">
+      <img class="shop-ic" src="public/img/garden/shop.webp" alt="">
+      <div><h2 id="shop-title">꽃 상점</h2><p>꽃을 피울 때마다 꽃 동전이 1개씩 모여요</p></div>
+      <div class="shop-wallet" aria-label="가진 꽃 동전"><img src="public/img/garden/coin.webp" alt=""><b id="shop-coins">0</b></div>
+    </header>
+    <p class="shop-soon"><b>준비 중</b> 지금 상점을 만들고 있어요. 곧 문을 열어요!</p>
+    <ul class="shop-items" aria-label="곧 나올 물건">
+      <li><span class="shop-pic"><img src="public/img/garden/mascot-celebrate.webp" alt=""></span><b>병아리 꾸미기</b><small><img src="public/img/garden/coin.webp" alt="">곧 공개</small></li>
+      <li><span class="shop-pic"><img src="public/img/garden/pot.webp" alt=""></span><b>정원 장식</b><small><img src="public/img/garden/coin.webp" alt="">곧 공개</small></li>
+      <li><span class="shop-pic"><img src="public/img/garden/medal.webp" alt=""></span><b>반짝 메달</b><small><img src="public/img/garden/coin.webp" alt="">곧 공개</small></li>
+      <li><span class="shop-pic"><img src="public/img/garden/can.webp" alt=""></span><b>특별 물뿌리개</b><small><img src="public/img/garden/coin.webp" alt="">곧 공개</small></li>
+    </ul>
+  </div>
+</section>
+
 <section id="report" class="screen report" hidden aria-labelledby="report-title">
   <div class="rp-tools">
     <button class="share-chip home-chip" id="report-back"><img src="public/img/garden/home.webp" alt="" width="24" height="24">정원 지도로</button>

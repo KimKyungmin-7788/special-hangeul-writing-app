@@ -35,7 +35,7 @@ const isGrade = (g) => /^(중-[1-3]|고-[1-3]|전-[1-3])$/.test(g); // 만 14세
 const isWriter = (w) => /^앱-(중-[1-3]|고-[1-3]|전-[1-3])-[0-9]{3,5}$/.test(w); // 번호는 서버가 학년마다 차례로 매긴다
 // 글자 이전 단계: 모양마다 4걸음. 걸음마다 90점을 넘으면 다음 걸음으로, 4걸음을 마치면 그 모양에 꽃이 핀다
 const P_STEPS = ['흙길 안에서', '점선 따라', '점 잇기', '보고 그리기'];
-const P_IMG = ['lv-seed', 'lv-sprout', 'lv-flower', 'pot']; // 걸음 표지
+const P_IMG = ['stage-seed', 'stage-sprout', 'stage-flower', 'pot']; // 걸음 표지
 const P_BEDS = P_AREAS.map((a) => ({ ...a, items: P_ITEMS.filter((it) => it.area === a.key) }));
 const PREP_KEY = 'dugeun-hangeul-prep-v1'; // { 모양 id: { step 지금 걸음 1~4, cleared 마친 걸음 0~4, hist 지금 걸음의 별 기록 } }
 // 올림은 글자와 같이 90점 한 번(2026-12-09 운영자 결정, 엔진 docs/prewrite.md의 '5번 중 4번'보다 쉬움). 별 1개가 3번 이어지면 한 걸음 뒤로.
@@ -107,7 +107,7 @@ const pItem = () => P_BEDS[pcur.bed].items[pcur.idx];
 const pKey = (it) => `P${it.id}`; // 서버 글자 칸(엔진과 같은 약속)
 const shapeSvg = (it) => `<svg viewBox="-4 -4 118 58" aria-hidden="true"><path d="${it.d}" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const IMG = 'public/img/garden/';
-const LV_IMG = ['lv-seed', 'lv-sprout', 'lv-flower']; // 3단계 표지: 씨앗 → 새싹 → 꽃
+const LV_IMG = ['stage-seed', 'stage-sprout', 'stage-flower']; // 3단계 표지 메달: 씨앗 → 새싹 → 꽃
 // 진행 표시: 언제나 별 3개(만점 3개). 4걸음인 모양은 마친 걸음을 별 3개 기준으로 환산한다(1→1, 2·3→2, 4→3)
 const seeds = (n, max = 3) => { const k = max === 3 ? n : Math.round((n * 3) / max); return `<span class="seeds" role="img" aria-label="별 3개 중 ${k}개">${[0, 1, 2].map((i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('')}</span>`; };
 const stars = (n) => [0, 1, 2].map((i) => `<img src="${IMG}lv-flower.webp" alt="" class="${i < n ? 'on' : ''}">`).join('');
@@ -236,7 +236,7 @@ function renderMap() {
   if (check) endCheck();
   $('place-btn').textContent = place ? '실력 다시 보기' : '처음 실력 보기';
   cancelBeat();
-  $('total-done').textContent = Object.values(done).filter((n) => n >= 3).length;
+  $('total-done').textContent = flowerCount(); // 꽃 동전 = 핀 꽃(글자·모양) 수. 상점이 열리면 쓴 만큼 빼는 잔액으로 바꾼다
   renderShareChip();
   renderZones();
   show('map');
@@ -1536,6 +1536,11 @@ function showLanding() { $('landing-start-txt').textContent = place ? '이어서
 $('intro-btn').onclick = () => { cancelBeat(); showLanding(); };
 $('report-btn').onclick = () => { cancelBeat(); renderReport(); show('report'); };
 $('report-back').onclick = renderMap;
+// 꽃 상점(준비 중): 지도 단추와 꽃 동전 칸에서 연다
+const openShop = () => { cancelBeat(); $('shop-coins').textContent = flowerCount(); show('shop'); };
+$('shop-btn').onclick = openShop;
+$('coin-btn').onclick = openShop;
+$('shop-back').onclick = renderMap;
 $('report-print').onclick = () => window.print();
 $('teacher-btn').onclick = () => {
   const p = $('teacher-panel'), open = p.hidden;
